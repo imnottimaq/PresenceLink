@@ -37,9 +37,10 @@ try {
     $files = @('dist\DiscordPC.exe','dist\GamingPC.exe','README.md','LICENSE','licenses/go-LICENSE.txt','licenses/sys-LICENSE.txt','licenses/winio-LICENSE.txt')
     $portable = "dist\PresenceLink-$Version-windows-x64-portable.zip"
     Compress-Archive -LiteralPath $files -DestinationPath $portable -Force
-    Get-FileHash -LiteralPath $portable,"dist\PresenceLink-$Version-windows-x64-setup.exe" |
-        ForEach-Object { "$($_.Hash.ToLowerInvariant())  $(Split-Path $_.Path -Leaf)" } |
-        Set-Content -Encoding ascii 'dist\SHA256SUMS.txt'
+    $checksums = Get-FileHash -LiteralPath $portable,"dist\PresenceLink-$Version-windows-x64-setup.exe" |
+        ForEach-Object { "$($_.Hash.ToLowerInvariant())  $(Split-Path $_.Path -Leaf)" }
+    # Release jobs verify this file with sha256sum on Linux.
+    ($checksums -join "`n") + "`n" | Set-Content -NoNewline -Encoding ascii 'dist\SHA256SUMS.txt'
 } finally {
     Pop-Location
 }

@@ -11,7 +11,9 @@ Both apps run in the Windows system tray. You need two Windows x64 PCs on the sa
 
 ## Quick start
 
-Download the Windows artifact from a successful [Build Windows run](https://github.com/imnottimaq/PresenceLink/actions/workflows/windows.yml) while signed in to GitHub. Extract the artifact and choose one installation method.
+Download a Windows x64 package from [Releases](https://github.com/imnottimaq/PresenceLink/releases). Choose a stable release when available or try the [nightly build](https://github.com/imnottimaq/PresenceLink/releases/tag/nightly).
+
+[Download nightly installer](https://github.com/imnottimaq/PresenceLink/releases/download/nightly/PresenceLink-nightly-windows-x64-setup.exe) ? [Portable ZIP](https://github.com/imnottimaq/PresenceLink/releases/download/nightly/PresenceLink-nightly-windows-x64-portable.zip) ? [SHA-256](https://github.com/imnottimaq/PresenceLink/releases/download/nightly/SHA256SUMS.txt)
 
 - **Installer** ? Run the same `*-setup.exe` on each PC. Select **Discord PC** on one and **Gaming PC** on the other. The installer creates a Start menu shortcut for the current user. Quit any running bridge from the tray before installing or upgrading.
 - **Portable** ? Extract `*-portable.zip` to a permanent folder and run the executable for that PC.
@@ -98,7 +100,10 @@ The repository includes the offline index in `internal/catalog/games.tsv`. To re
 
 ## Windows packaging
 
-Every push to `main`, pull request targeting `main` and manual workflow run builds a version numbered `0.1.<run number>`. The workflow runs the Go tests and vet, builds both executables, and checks installation and removal of each role on a Windows runner. Artifacts are retained for 30 days.
+The shared Windows workflow tests the Go code, runs vet, builds the installer and portable ZIP, and tests installation and removal of both roles. Each run keeps its artifacts for 30 days. Release downloads remain available separately.
+
+- **Nightly** runs on pushes to `main` and daily at 00:17 UTC. A successful build of the current branch tip replaces the `nightly` prerelease and moves its tag. Pull requests and manual runs of **Build Windows** only produce test artifacts.
+- **Stable** runs only when a maintainer opens [Actions ? Stable Release](https://github.com/imnottimaq/PresenceLink/actions/workflows/stable.yml), selects **Run workflow**, chooses `main` and enters a new version such as `1.0.0`. The workflow builds that commit, verifies checksums and publishes `v1.0.0` as the latest release with generated notes. Existing tags are rejected.
 
 To create the same packages locally on Windows x64, run the following from the repository root.
 

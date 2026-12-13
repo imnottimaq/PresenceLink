@@ -6,46 +6,55 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: '17 0 * * *'
 
 permissions:
   contents: read
 
 jobs:
   windows:
-    name: Windows x64
-    runs-on: windows-2025
-    timeout-minutes: 15
+    uses: ./.github/workflows/build.yml
+    with:
+      version: 0.1.${{ github.run_number }}
+
+  nightly:
+    name: Publish nightly
+    needs: windows
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: presencelink-nightly
+    permissions:
+      contents: write
     env:
-      VERSION: 0.1.${{ github.run_number }}
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: true
-      - name: Verify modules
+          name: PresenceLink-0.1.${{ github.run_number }}-windows-x64
+          path: packages
+      - name: Verify and publish the current main build
+        working-directory: packages
+        shell: bash
         run: |
-          go mod download
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          go mod verify
-      - name: Test
-        run: go test -timeout 60s ./...
-      - name: Vet
-        run: go vet ./...
-      - name: Build executables and installer
-        run: ./packaging/build.ps1 -Version $env:VERSION
-      - name: Test both installer roles and uninstall
-        run: ./packaging/test-installer.ps1 -Version $env:VERSION
-      - name: Upload installer, portable package and checksums
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: PresenceLink-${{ env.VERSION }}-windows-x64
-          path: |
-            dist/*-setup.exe
-            dist/*-portable.zip
-            dist/SHA256SUMS.txt
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 30
+          set -euo pipefail
+          sha256sum --check SHA256SUMS.txt
+          head=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "A newer commit is already on main. Skipping this build."
+            exit 0
+          fi
+          mv -- *-setup.exe PresenceLink-nightly-windows-x64-setup.exe
+          mv -- *-portable.zip PresenceLink-nightly-windows-x64-portable.zip
+          sha256sum -- *.exe *.zip > SHA256SUMS.txt
+          notes="Experimental Windows x64 build from [$GITHUB_SHA]($GITHUB_SERVER_URL/$GH_REPO/commit/$GITHUB_SHA). This prerelease is replaced automatically. Download the installer or the portable ZIP."
+          if gh release view nightly >/dev/null 2>&1; then
+            [[ "$(gh release view nightly --json isPrerelease --jq .isPrerelease)" == true ]]
+            gh release upload nightly *.exe *.zip SHA256SUMS.txt --clobber
+            gh api --method PATCH "repos/$GH_REPO/git/refs/tags/nightly" -f sha="$GITHUB_SHA" -F force=true --silent
+            gh release edit nightly --title 'PresenceLink Nightly' --notes "$notes" --prerelease --latest=false
+          else
+            gh release create nightly *.exe *.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title 'PresenceLink Nightly' --notes "$notes" --prerelease --latest=false
+          fi
