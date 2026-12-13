@@ -85,7 +85,7 @@ PresenceLink supports Windows named pipe `discord-ipc-0` and the `SET_ACTIVITY` 
 | Directory | Contents |
 | --- | --- |
 | `cmd/presencelink/` | Windows app, RPC bridge, discovery, process detection, tray and startup |
-| `internal/catalog/` | Embedded game data, catalog generator and update logic |
+| `internal/catalog/` | Game catalog generator and update logic |
 | `packaging/` | Build script, Inno Setup project and installer tests |
 | `licenses/` | Third-party license notices |
 | `.github/workflows/` | Windows CI and artifact upload |
@@ -94,16 +94,21 @@ Go tests live beside the code they exercise. Local builds write to `dist/` and k
 
 ## Build from source
 
-Use Windows x64 and Go 1.27.5 or later. From the directory containing `go.mod`, run these commands in PowerShell.
+Use Windows x64, Go 1.27.5 or later and Python 3.10 or later. From the repository root, run the following in PowerShell.
 
 ```powershell
-go test -timeout 30s ./...
-go vet ./...
-go build -trimpath -ldflags "-H windowsgui -s -w" -o DiscordPC.exe ./cmd/presencelink
-go build -trimpath -ldflags "-H windowsgui -s -w -X main.role=Game" -o GamingPC.exe ./cmd/presencelink
+.\packaging\build.ps1 -BinariesOnly
 ```
 
-The repository includes the offline index in `internal/catalog/games.tsv`. To refresh it before building, run `python internal/catalog/catalog.py` with Python 3.10 or later. The Windows apps do not require Python.
+The build downloads Discord's public game catalog, validates the Windows and Steam rules, and embeds the generated index in the binaries under `dist/`. Omit `-BinariesOnly` to also produce the installer, portable ZIP and checksums. The generated `internal/catalog/games.tsv` stays out of Git. The installed apps can detect games offline and require no Python runtime.
+
+For direct Go commands, generate the index first. CI uses the same snapshot for testing and packaging.
+
+```powershell
+python internal/catalog/catalog.py
+go test -timeout 60s ./...
+go vet ./...
+```
 
 ## Windows packaging
 

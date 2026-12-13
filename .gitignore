@@ -11,6 +11,7 @@ detection.off
 steam.off
 games*.cache
 catalog-*.tmp
+/internal/catalog/games.tsv
 # Local development
 .env
 .venv/

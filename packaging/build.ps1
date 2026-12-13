@@ -1,5 +1,9 @@
 [CmdletBinding()]
-param([string]$Version = '0.1.0')
+param(
+    [string]$Version = '0.1.0',
+    [switch]$UsePreparedCatalog,
+    [switch]$BinariesOnly
+)
 $ErrorActionPreference = 'Stop'
 if ($Version -notmatch '^\d{1,5}\.\d{1,5}\.\d{1,5}$' -or
     ($Version.Split('.') | Where-Object { [int]$_ -gt 65535 })) {
@@ -12,6 +16,21 @@ try {
         throw 'Run this build with Go for Windows x64.'
     }
     New-Item -ItemType Directory -Force -Path '.build', 'dist' | Out-Null
+    # CI prepares the catalog once before testing and packages that exact snapshot.
+    if (!$UsePreparedCatalog) {
+        python internal/catalog/catalog.py
+        if ($LASTEXITCODE) { throw 'Game catalog generation failed.' }
+    }
+    if (!(Test-Path -LiteralPath 'internal/catalog/games.tsv' -PathType Leaf)) {
+        throw 'Missing game catalog. Run the build without -UsePreparedCatalog.'
+    }
+
+    go build -trimpath -ldflags '-H windowsgui -s -w' -o dist/DiscordPC.exe ./cmd/presencelink
+    if ($LASTEXITCODE) { throw 'Host build failed.' }
+    go build -trimpath -ldflags '-H windowsgui -s -w -X main.role=Game' -o dist/GamingPC.exe ./cmd/presencelink
+    if ($LASTEXITCODE) { throw 'Client build failed.' }
+    if ($BinariesOnly) { return }
+
     $tools = (Resolve-Path '.build').Path
     $compiler = Join-Path $tools 'innosetup-7.1.1-x64.exe'
     $url = 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe'
@@ -27,10 +46,6 @@ try {
     $install = Start-Process -FilePath $compiler -ArgumentList $argsList -WindowStyle Hidden -Wait -PassThru
     if ($install.ExitCode) { throw "Inno Setup bootstrap failed ($($install.ExitCode))." }
 
-    go build -trimpath -ldflags '-H windowsgui -s -w' -o dist/DiscordPC.exe ./cmd/presencelink
-    if ($LASTEXITCODE) { throw 'Host build failed.' }
-    go build -trimpath -ldflags '-H windowsgui -s -w -X main.role=Game' -o dist/GamingPC.exe ./cmd/presencelink
-    if ($LASTEXITCODE) { throw 'Client build failed.' }
     & "$inno\ISCC.exe" /Qp "/DAppVersion=$Version" 'packaging\PresenceLink.iss'
     if ($LASTEXITCODE) { throw 'Installer build failed.' }
 

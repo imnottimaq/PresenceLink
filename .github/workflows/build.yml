@@ -30,12 +30,14 @@ jobs:
           go mod download
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           go mod verify
+      - name: Fetch and validate Discord game catalog
+        run: python internal/catalog/catalog.py
       - name: Test
         run: go test -timeout 60s ./...
       - name: Vet
         run: go vet ./...
       - name: Build executables and installer
-        run: ./packaging/build.ps1 -Version $env:VERSION
+        run: ./packaging/build.ps1 -Version $env:VERSION -UsePreparedCatalog
       - name: Test both installer roles and uninstall
         run: ./packaging/test-installer.ps1 -Version $env:VERSION
       - name: Upload installer, portable package and checksums
