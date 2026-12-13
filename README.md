@@ -11,7 +11,12 @@ Both apps run in the Windows system tray. You need two Windows x64 PCs on the sa
 
 ## Quick start
 
-Start with the two executables from a packaged build, or [build them from source](#build-from-source). Put each executable in a permanent folder before enabling startup.
+Download the Windows artifact from a successful [Build Windows run](https://github.com/imnottimaq/PresenceLink/actions/workflows/windows.yml) while signed in to GitHub. Extract the artifact and choose one installation method.
+
+- **Installer** ? Run the same `*-setup.exe` on each PC. Select **Discord PC** on one and **Gaming PC** on the other. The installer creates a Start menu shortcut for the current user. Quit any running bridge from the tray before installing or upgrading.
+- **Portable** ? Extract `*-portable.zip` to a permanent folder and run the executable for that PC.
+
+The packages are unsigned. You can verify each package with `Get-FileHash` and the included `SHA256SUMS.txt`, or [build from source](#build-from-source).
 
 1. **On the Discord PC**, sign in to Discord desktop and enable activity sharing. Run `DiscordPC.exe` and keep the private pairing code handy.
 2. **On the gaming PC**, quit Discord completely, including its tray icon. Run `GamingPC.exe` and enter the pairing code.
@@ -78,6 +83,18 @@ go build -trimpath -ldflags "-H windowsgui -s -w -X main.role=Game" -o GamingPC.
 ```
 
 The repository includes the offline index in `games.tsv`. To refresh it before building, run `python catalog.py` with Python 3.10 or later. The Windows apps do not require Python.
+
+## Windows packaging
+
+Every push to `main`, pull request targeting `main` and manual workflow run builds a version numbered `0.1.<run number>`. The workflow runs the Go tests and vet, builds both executables, and checks installation and removal of each role on a Windows runner. Artifacts are retained for 30 days.
+
+To create the same packages locally on Windows x64, run the following from the repository root.
+
+```powershell
+.\packaging\build.ps1 -Version 0.1.0
+```
+
+The script downloads a pinned Inno Setup compiler, verifies its SHA-256 checksum and extracts it in portable mode under `.build`. The installer, portable ZIP and checksums appear in `dist`. Uninstalling keeps the pairing files in `%LOCALAPPDATA%\DiscordLANBridge`.
 
 ## License
 

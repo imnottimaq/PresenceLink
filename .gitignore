@@ -14,3 +14,7 @@ catalog-*.tmp
 .env
 .venv/
 __pycache__/
+
+# Local packaging tools and output
+.build/
+dist/
