@@ -8,7 +8,8 @@ Host.txt
 Game.txt
 updates.off
 detection.off
-games.cache
+steam.off
+games*.cache
 catalog-*.tmp
 # Local development
 .env

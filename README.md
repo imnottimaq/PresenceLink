@@ -31,7 +31,13 @@ Leave both apps running. To launch them silently after signing in, select **Star
 
 Native Rich Presence takes priority. If the game sends its own activity, PresenceLink forwards its details and can replay the latest update after a brief disconnect.
 
-With **Automatic game detection** enabled, the gaming PC checks the current Windows session every three seconds. It matches executable names and paths against a local game catalog. When several games match, the foreground game wins, followed by the most recently started game. A stable match supplies the game's Discord application ID and process start time.
+With **Automatic game detection** enabled, the gaming PC checks the current Windows session every three seconds. It chooses an activity in this order after native Rich Presence.
+
+1. **Steam AppID.** If Steam reports a running title and Discord lists its Steam ID, PresenceLink uses the corresponding Discord game, even when the executable name is unknown.
+2. **Executable match.** For other titles, PresenceLink checks executable names and paths. The foreground match wins, followed by the most recently started game.
+3. **Steam title fallback.** If neither method finds a Discord game, PresenceLink looks for the active app's title in Steam's local library manifests, including additional library drives. Discord can show **Steam** with the title in the activity details. Apps launched through Steam may include software as well as games.
+
+The timer uses the matching process start time when available. Otherwise it starts when PresenceLink first sees the Steam AppID. Steam integration reads local Windows state and requires no Steam Web API key or public Steam profile. Disabling it leaves executable detection and native RPC available. To opt out before the first launch, create an empty `steam.off` file in `%LOCALAPPDATA%\DiscordLANBridge` on the gaming PC.
 
 Detection can miss launchers, games identified only by command-line arguments, and unknown or ambiguous executables. A shared executable name can also cause a false match. Turn off detection to use native Rich Presence alone.
 
@@ -41,6 +47,7 @@ Detection can miss launchers, games identified only by command-line arguments, a
 | --- | --- | --- |
 | Start at sign-in | Both PCs | Starts the current executable for your Windows user. Toggle it off before moving the file and back on afterward. |
 | Automatic game detection | Gaming PC | Enables the local fallback for games without native activity. On by default. |
+| Steam integration | Gaming PC | Uses the running Steam AppID and local library titles during automatic detection. On by default. |
 | Update game database at startup | Gaming PC | Checks [Discord's public catalog](https://discord.com/api/v9/applications/detectable) over HTTPS in the background. On by default. |
 | Open log / Open bridge folder | Both PCs | Opens local diagnostics or the settings directory. |
 | Quit bridge | Both PCs | Stops the bridge and its recovery process without changing sign-in preferences. |

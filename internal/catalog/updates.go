@@ -27,6 +27,7 @@ const maxCatalog = 64 << 20
 
 type appEntry struct {
 	ID, Name    string
+	SKUs        []struct{ Distributor, ID string } `json:"third_party_skus"`
 	Executables []struct {
 		Name, OS, Arguments string
 		Launcher            bool `json:"is_launcher"`
@@ -39,22 +40,33 @@ func compileCatalog(raw []byte) (string, error) {
 		return "", e
 	}
 	rows := map[string]gameInfo{}
+	add := func(key string, g gameInfo) {
+		if old, ok := rows[key]; ok && old != g {
+			g = gameInfo{}
+		}
+		rows[key] = g
+	}
 	for _, a := range apps {
 		id, e := strconv.ParseUint(a.ID, 10, 64)
 		name := strings.Join(strings.Fields(a.Name), " ")
 		if e != nil || id == 0 || name == "" || strings.ContainsRune(name, 0) {
 			continue
 		}
+		for _, sku := range a.SKUs {
+			if sku.Distributor != "steam" {
+				continue
+			}
+			id, err := strconv.ParseUint(sku.ID, 10, 32)
+			if err == nil && id != 0 {
+				add("steam:"+strconv.FormatUint(id, 10), gameInfo{a.ID, name})
+			}
+		}
 		for _, x := range a.Executables {
 			path := strings.ToLower(strings.ReplaceAll(x.Name, "\\", "/"))
 			if x.OS != "win32" || x.Launcher || x.Arguments != "" || !strings.HasSuffix(path, ".exe") || strings.HasPrefix(path, ">") || strings.ContainsAny(path, "\t\r\n\x00") {
 				continue
 			}
-			g := gameInfo{a.ID, name}
-			if old, ok := rows[path]; ok && old != g {
-				g = gameInfo{}
-			}
-			rows[path] = g
+			add(path, gameInfo{a.ID, name})
 		}
 	}
 	lines := make([]string, 0, len(rows))
@@ -77,8 +89,11 @@ func ToggleUpdates(dir string) error {
 	}
 	return os.Remove(p)
 }
+func complete(data string) bool {
+	return strings.Count(data, "steam:") >= 10000 && strings.Count(data, ".exe\t") >= 5000
+}
 func cachedCatalog(dir string) string {
-	p := filepath.Join(dir, "games.cache")
+	p := filepath.Join(dir, "games-v2.cache")
 	info, e := os.Stat(p)
 	if e != nil || info.Size() > maxCatalog {
 		return catalog
@@ -88,7 +103,7 @@ func cachedCatalog(dir string) string {
 		return catalog
 	}
 	hash, data, ok := strings.Cut(string(b), "\n")
-	if !ok || hash != fmt.Sprintf("%x", sha256.Sum256([]byte(data))) || strings.Count(data, "\n") < 5000 {
+	if !ok || hash != fmt.Sprintf("%x", sha256.Sum256([]byte(data))) || !complete(data) {
 		return catalog
 	}
 	return data
@@ -110,7 +125,7 @@ func saveCatalog(dir, data string) error {
 	if closeErr != nil {
 		return closeErr
 	}
-	return os.Rename(f.Name(), filepath.Join(dir, "games.cache"))
+	return os.Rename(f.Name(), filepath.Join(dir, "games-v2.cache"))
 }
 func refresh(dir, current, url string) (string, error) {
 	if !UpdatesEnabled(dir) {
@@ -136,7 +151,7 @@ func refresh(dir, current, url string) (string, error) {
 	if e != nil {
 		return "", e
 	}
-	if strings.Count(data, "\n") < max(5000, strings.Count(current, "\n")*9/10) {
+	if !complete(data) || strings.Count(data, "\n") < max(5000, strings.Count(current, "\n")*9/10) {
 		return "", errors.New("incomplete game catalog")
 	}
 	if !UpdatesEnabled(dir) || data == current {

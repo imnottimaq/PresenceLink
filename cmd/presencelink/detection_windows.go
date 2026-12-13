@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -26,7 +27,8 @@ type playing struct {
 }
 type index map[string]map[string]gameInfo
 
-func parseIndex(catalog string) index {
+func parseIndex(catalog string) (index, map[uint32]gameInfo) {
+	steam := map[uint32]gameInfo{}
 	db := index{}
 	for line := range strings.SplitSeq(catalog, "\n") {
 		fields := strings.SplitN(line, "\t", 3)
@@ -34,13 +36,19 @@ func parseIndex(catalog string) index {
 			continue
 		}
 		path := fields[0]
+		if key, ok := strings.CutPrefix(path, "steam:"); ok {
+			if id, e := strconv.ParseUint(key, 10, 32); e == nil && id != 0 {
+				steam[uint32(id)] = gameInfo{fields[1], fields[2]}
+			}
+			continue
+		}
 		base := filepath.Base(path)
 		if db[base] == nil {
 			db[base] = map[string]gameInfo{}
 		}
 		db[base][path] = gameInfo{fields[1], fields[2]}
 	}
-	return db
+	return db, steam
 }
 func match(rules map[string]gameInfo, path string) gameInfo {
 	path = strings.ToLower(filepath.ToSlash(path))
@@ -181,25 +189,32 @@ func (d *detector) eligible(g playing) bool {
 }
 func (d *detector) run(h *hosts, cfg *tls.Config) {
 	initial, updates := catalog.Start(bridgeDir())
-	db := parseIndex(initial)
-	log.Printf("Game detection ready (%d executable names)", len(db))
+	db, steam := parseIndex(initial)
+	var session steamSession
+	log.Printf("Game detection ready (%d executable names, %d Steam AppIDs)", len(db), len(steam))
 	var next time.Time
 	for {
 		time.Sleep(3 * time.Second)
 		select {
 		case data := <-updates:
-			db = parseIndex(data)
+			db, steam = parseIndex(data)
 			updates = nil
 		default:
 		}
 		if enabled, _ := d.status(); !enabled {
+			session = steamSession{}
 			continue
 		}
 		g, e := db.scan()
 		if e != nil {
 			continue
 		}
+		g = session.detect(bridgeDir(), steam, g)
 		d.Lock()
+		if d.disabled {
+			d.Unlock()
+			continue
+		}
 		if g != d.current {
 			d.stop()
 			d.current = g
@@ -260,8 +275,7 @@ func (d *detector) publish(c net.Conn, g playing) {
 			return
 		}
 		if m.Evt == "READY" && !sent {
-			body := fmt.Sprintf("{\"cmd\":\"SET_ACTIVITY\",\"args\":{\"pid\":%d,\"activity\":{\"type\":0,\"timestamps\":{\"start\":%d}}},\"nonce\":\"auto\"}", g.pid, g.started)
-			if (frame{1, []byte(body)}).send(c) != nil {
+			if (frame{1, activityBody(g)}).send(c) != nil {
 				return
 			}
 			sent = true

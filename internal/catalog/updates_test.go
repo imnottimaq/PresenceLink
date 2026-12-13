@@ -25,11 +25,11 @@ func TestUpdates(t *testing.T) {
 			return
 		}
 		fmt.Fprint(w, "[")
-		for i := 1; i <= 10500; i++ {
+		for i := 1; i <= 15000; i++ {
 			if i > 1 {
 				fmt.Fprint(w, ",")
 			}
-			fmt.Fprintf(w, `{"id":"%d","name":"Game","executables":[{"os":"win32","name":"game%d.exe"}]}`, i, i)
+			fmt.Fprintf(w, `{"id":"%d","name":"Game","third_party_skus":[{"distributor":"steam","id":"%d"}],"executables":[{"os":"win32","name":"game%d.exe"}]}`, i, i, i)
 		}
 		fmt.Fprint(w, "]")
 	}))
@@ -55,7 +55,7 @@ func TestUpdates(t *testing.T) {
 	if e = saveCatalog(dir, catalog); e != nil || cachedCatalog(dir) != catalog {
 		t.Fatal("cache replacement", e)
 	}
-	os.WriteFile(filepath.Join(dir, "games.cache"), []byte("broken"), 0600)
+	os.WriteFile(filepath.Join(dir, "games-v2.cache"), []byte("broken"), 0600)
 	if cachedCatalog(dir) != catalog {
 		t.Fatal("no fallback")
 	}
@@ -64,5 +64,11 @@ func TestCatalogFilters(t *testing.T) {
 	data, e := compileCatalog([]byte(`[{"id":"1","name":"One","executables":[{"os":"win32","name":"A.exe"},{"os":"win32","name":"B.exe","is_launcher":true},{"os":"win32","name":"C.exe","arguments":"arg"},{"os":"win32","name":"D.exe"}]},{"id":"2","name":"Two","executables":[{"os":"win32","name":"d.exe"}]}]`))
 	if e != nil || data != "a.exe\t1\tOne\n" {
 		t.Fatal(data, e)
+	}
+}
+func TestSteamRules(t *testing.T) {
+	data, e := compileCatalog([]byte("[{\"id\":\"99\",\"name\":\"Example\",\"third_party_skus\":[{\"distributor\":\"steam\",\"id\":\"730\"},{\"distributor\":\"steam\",\"id\":\"invalid\"},{\"distributor\":\"steam\",\"id\":\"0\"},{\"distributor\":\"xbox\",\"id\":\"42\"}]}]"))
+	if e != nil || data != "steam:730\t99\tExample\n" {
+		t.Fatal(e, data)
 	}
 }

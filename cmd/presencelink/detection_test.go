@@ -16,7 +16,10 @@ func TestLiveProcessScan(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, _ := catalog.Start(dir)
-	db := parseIndex(data)
+	db, steam := parseIndex(data)
+	if steam[730].name != "Counter-Strike 2" || len(steam) < 10000 {
+		t.Fatal("Steam catalog")
+	}
 	if len(db) < 5000 {
 		t.Fatal("missing catalog")
 	}

@@ -204,6 +204,7 @@ func tray(h *hosts, dir string) {
 				flags = 8
 			}
 			add(flags, 4, "Automatic game detection")
+			add(checked(steamEnabled(dir)), 7, "Steam integration")
 		}
 		add(0x800, 0, "")
 		add(0, 3, "Quit bridge")
@@ -217,9 +218,11 @@ func tray(h *hosts, dir string) {
 			open(path)
 		case 2:
 			open(dir)
-		case 5, 6:
+		case 5, 6, 7:
 			var err error
-			if cmd == 5 {
+			if cmd == 7 {
+				err = toggleSteam(dir)
+			} else if cmd == 5 {
 				err = setStartup(!startupEnabled())
 			} else {
 				err = catalog.ToggleUpdates(dir)
