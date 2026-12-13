@@ -2,24 +2,24 @@ package main
 
 import (
 	"bytes"
-	"golang.org/x/sys/windows"
 	"image"
 	"image/color"
 	"image/png"
-	"lanbridge/internal/catalog"
 	"log"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 	"unsafe"
+
+	"golang.org/x/sys/windows"
+	"lanbridge/internal/catalog"
 )
 
 // Win32 callbacks and all shell operations run on one message-pump thread.
-var active, pending atomic.Int32
+
 var user32 = windows.NewLazySystemDLL("user32.dll")
 var shell32 = windows.NewLazySystemDLL("shell32.dll")
 var notify = shell32.NewProc("Shell_NotifyIconW")
@@ -124,7 +124,7 @@ func trayStatus(h *hosts, connections, waiting int32) (int, string) {
 		return 0, "Host found at " + strings.TrimSuffix(auto, ":"+port)
 	}
 	if manual != "" {
-		return 2, "Searching LAN Â· fallback " + strings.TrimSuffix(manual, ":"+port)
+		return 2, "Searching LAN Ã‚Â· fallback " + strings.TrimSuffix(manual, ":"+port)
 	}
 	return 2, "Searching for paired host"
 }

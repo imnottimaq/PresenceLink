@@ -1,4 +1,4 @@
-"""Generate the embedded Windows and Steam index before compiling PresenceLink."""
+"""Generate the embedded Windows, Linux and Steam index before compiling PresenceLink."""
 
 import json
 import sys
@@ -44,17 +44,21 @@ def compile_index(apps):
             if 0 < int(key) < 2**32:
                 rows.setdefault(f"steam:{int(key)}", set()).add((app_id, name))
         for exe in app.get("executables") or []:
-            if exe.get("os") != "win32" or exe.get("is_launcher") or exe.get("arguments"):
+            if exe.get("os") not in ("win32", "linux") or exe.get("is_launcher") or exe.get("arguments"):
                 continue
             path = exe["name"].lower().replace("\\", "/")
-            if path.startswith(">") or not path.endswith(".exe") or any(c in path for c in "\t\r\n\0"):
+            if not path or path.startswith(">") or any(c in path for c in "\t\r\n\0"):
+                continue
+            if exe["os"] == "linux":
+                path = "linux:" + path
+            elif not path.endswith(".exe"):
                 continue
             rows.setdefault(path, set()).add((app_id, name))
 
     # Ambiguous identifiers could display the wrong game.
     rules = [(key, *next(iter(values))) for key, values in sorted(rows.items()) if len(values) == 1]
     steam = sum(key.startswith("steam:") for key, _, _ in rules)
-    if steam < 10000 or len(rules) - steam < 5000:
+    if steam < 10000 or sum(key.endswith(".exe") for key, _, _ in rules) < 5000:
         raise ValueError("Incomplete Discord catalog, refusing to replace the local index")
     return rules
 

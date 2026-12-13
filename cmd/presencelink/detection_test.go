@@ -1,14 +1,14 @@
 package main
 
 import (
-	"golang.org/x/sys/windows"
-	"lanbridge/internal/catalog"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"lanbridge/internal/catalog"
 )
 
 func TestLiveProcessScan(t *testing.T) {
@@ -41,7 +41,10 @@ func TestLiveProcessScan(t *testing.T) {
 	name := strings.ToLower(filepath.Base(path))
 	entry := gameInfo{"123", "Test Game"}
 	mock := index{name: {suffix: name, game: entry}}
-	g, e := mock.scan()
+	if err := toggleSteam(dir); err != nil {
+		t.Fatal(err)
+	}
+	g, e := new(steamSession).scanGames(dir, mock, nil)
 	if e != nil || g.pid != uint32(os.Getpid()) || g.gameInfo != entry || g.started > time.Now().Unix() || g.started < time.Now().Unix()-60 {
 		t.Fatal(g, e)
 	}
@@ -108,17 +111,6 @@ func TestRuleCollision(t *testing.T) {
 	}
 }
 
-func TestProcessLookup(t *testing.T) {
-	db, _ := parseIndex("bin/game.exe\t1\tGame\n????.exe\t2\tUnicode\n")
-	for name, want := range map[string]string{"GAME.ExE": "1", "????.EXE": "2", "other.exe": ""} {
-		var buf [windows.MAX_PATH]uint16
-		copy(buf[:], windows.StringToUTF16(name))
-		r := db.lookup(&buf)
-		if r == nil && want != "" || r != nil && r.game.id != want {
-			t.Fatal(name)
-		}
-	}
-}
 func TestNativePausesScan(t *testing.T) {
 	var d detector
 	d.nativeChange(1)

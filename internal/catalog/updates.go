@@ -70,7 +70,12 @@ func compileCatalog(src io.Reader) (string, error) {
 		}
 		for _, x := range a.Executables {
 			path := strings.ToLower(strings.ReplaceAll(x.Name, "\\", "/"))
-			if x.OS != "win32" || x.Launcher || x.Arguments != "" || !strings.HasSuffix(path, ".exe") || strings.HasPrefix(path, ">") || strings.ContainsAny(path, "\t\r\n\x00") {
+			if path == "" || x.Launcher || x.Arguments != "" || strings.HasPrefix(path, ">") || strings.ContainsAny(path, "\t\r\n\x00") {
+				continue
+			}
+			if x.OS == "linux" {
+				path = "linux:" + path
+			} else if x.OS != "win32" || !strings.HasSuffix(path, ".exe") {
 				continue
 			}
 			add(path, gameInfo{a.ID, name})

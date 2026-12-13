@@ -1,4 +1,4 @@
-name: Package Windows x64
+name: Package PresenceLink
 
 on:
   workflow_call:
@@ -48,6 +48,55 @@ jobs:
             dist/*-setup.exe
             dist/*-portable.zip
             dist/SHA256SUMS.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+  linux:
+    name: Linux client
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Verify modules
+        run: |
+          go mod download
+          go mod verify
+      - name: Fetch and validate Discord game catalog
+        run: python3 internal/catalog/catalog.py
+      - name: Test
+        run: go test -timeout 60s ./...
+      - name: Vet
+        run: go vet ./...
+      - name: Build x64 and ARM64 archives
+        run: sh packaging/build-linux.sh "$VERSION" --prepared
+      - name: Smoke test the packaged client
+        run: |
+          set -eu
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/config" XDG_RUNTIME_DIR="$RUNNER_TEMP"
+          app="./dist/PresenceLink-$VERSION-linux-x64/presencelink"
+          printf '%s\n' AAAAAAAAAAAAAAAAAAAAAAAAAA | "$app" --pair
+          "$app" --native-only &
+          pid=$!
+          sleep 1
+          test -S "$XDG_RUNTIME_DIR/discord-ipc-0"
+          kill "$pid"
+          wait "$pid"
+          test ! -e "$XDG_RUNTIME_DIR/discord-ipc-0"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: PresenceLink-${{ env.VERSION }}-linux
+          path: |
+            dist/*.tar.gz
+            dist/SHA256SUMS-linux.txt
           if-no-files-found: error
           compression-level: 0
           retention-days: 30

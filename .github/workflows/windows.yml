@@ -1,4 +1,4 @@
-name: Build Windows
+name: Build PresenceLink
 
 on:
   push:
@@ -13,14 +13,14 @@ permissions:
   contents: read
 
 jobs:
-  windows:
+  build:
     uses: ./.github/workflows/build.yml
     with:
       version: 0.1.${{ github.run_number }}
 
   nightly:
     name: Publish nightly
-    needs: windows
+    needs: build
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule')
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -35,12 +35,17 @@ jobs:
         with:
           name: PresenceLink-0.1.${{ github.run_number }}-windows-x64
           path: packages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: PresenceLink-0.1.${{ github.run_number }}-linux
+          path: packages
       - name: Verify and publish the current main build
         working-directory: packages
         shell: bash
         run: |
           set -euo pipefail
           sha256sum --check SHA256SUMS.txt
+          sha256sum --check SHA256SUMS-linux.txt
           head=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
           if [[ "$head" != "$GITHUB_SHA" ]]; then
             echo "A newer commit is already on main. Skipping this build."
@@ -48,13 +53,16 @@ jobs:
           fi
           mv -- *-setup.exe PresenceLink-nightly-windows-x64-setup.exe
           mv -- *-portable.zip PresenceLink-nightly-windows-x64-portable.zip
-          sha256sum -- *.exe *.zip > SHA256SUMS.txt
-          notes="Experimental Windows x64 build from [$GITHUB_SHA]($GITHUB_SERVER_URL/$GH_REPO/commit/$GITHUB_SHA). This prerelease is replaced automatically. Download the installer or the portable ZIP."
+          for arch in x64 arm64; do
+            mv -- *-linux-"$arch".tar.gz "PresenceLink-nightly-linux-$arch.tar.gz"
+          done
+          sha256sum -- *.exe *.zip *.tar.gz > SHA256SUMS.txt
+          notes="Experimental Windows and Linux builds from [$GITHUB_SHA]($GITHUB_SERVER_URL/$GH_REPO/commit/$GITHUB_SHA). This prerelease is replaced automatically. Choose the Windows installer, portable ZIP or Linux client archive."
           if gh release view nightly >/dev/null 2>&1; then
             [[ "$(gh release view nightly --json isPrerelease --jq .isPrerelease)" == true ]]
-            gh release upload nightly *.exe *.zip SHA256SUMS.txt --clobber
+            gh release upload nightly *.exe *.zip *.tar.gz SHA256SUMS.txt --clobber
             gh api --method PATCH "repos/$GH_REPO/git/refs/tags/nightly" -f sha="$GITHUB_SHA" -F force=true --silent
             gh release edit nightly --title 'PresenceLink Nightly' --notes "$notes" --prerelease --latest=false
           else
-            gh release create nightly *.exe *.zip SHA256SUMS.txt --target "$GITHUB_SHA" --title 'PresenceLink Nightly' --notes "$notes" --prerelease --latest=false
+            gh release create nightly *.exe *.zip *.tar.gz SHA256SUMS.txt --target "$GITHUB_SHA" --title 'PresenceLink Nightly' --notes "$notes" --prerelease --latest=false
           fi

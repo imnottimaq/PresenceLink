@@ -64,7 +64,7 @@ func TestSteamManifest(t *testing.T) {
 	if !steamEnabled(root) || toggleSteam(root) != nil || steamEnabled(root) {
 		t.Fatal("disable Steam")
 	}
-	if s.detect(root, nil, playing{}).id != "" || s.id != 0 {
+	if g, err := s.scanGames(root, index{}, nil); err != nil || g.id != "" || s.id != 0 {
 		t.Fatal("opt out")
 	}
 	if toggleSteam(root) != nil || !steamEnabled(root) {

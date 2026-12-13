@@ -1,15 +1,38 @@
 # PresenceLink
 
-Play on one Windows PC and show the game on your Discord profile from another. PresenceLink forwards native Rich Presence over your LAN. For games without built-in support, it can show the game title and elapsed playtime.
+Play on Linux or Windows and show your game on Discord running on a separate Windows PC. PresenceLink forwards native Rich Presence over your LAN. For games without built-in support, it can show the game title and elapsed playtime.
 
 | PC | Run | What it does |
 | --- | --- | --- |
-| Gaming PC | `GamingPC.exe` | Receives game activity, detects running games and finds the paired host |
+| Linux gaming PC | `presencelink` | Forwards Unix socket activity and detects games, including Steam launches |
+| Windows gaming PC | `GamingPC.exe` | Receives game activity, detects running games and finds the paired host |
 | Discord PC | `DiscordPC.exe` | Passes activity to the signed-in Discord desktop app |
 
-Both apps run in the Windows system tray. You need two Windows x64 PCs on the same trusted LAN and a single Discord desktop session. No Discord token, bot or port forwarding is required.
+Run Discord desktop on the Windows x64 host. Connect both PCs to the same trusted LAN. The Windows apps use the system tray. The Linux client runs in a terminal or as a systemd user service. No Discord token, bot or port forwarding is required.
 
-## Quick start
+## Linux gaming PC
+
+Start `DiscordPC.exe` on the Windows host and keep its pairing code handy. Download the Linux [x64 archive](https://github.com/imnottimaq/PresenceLink/releases/download/nightly/PresenceLink-nightly-linux-x64.tar.gz) or [ARM64 archive](https://github.com/imnottimaq/PresenceLink/releases/download/nightly/PresenceLink-nightly-linux-arm64.tar.gz). Quit Discord and other RPC bridges on the gaming PC. Run as your desktop user without sudo.
+
+For x64, extract the archive and run the client from a terminal.
+
+```sh
+mkdir -p presencelink-linux
+tar xzf PresenceLink-nightly-linux-x64.tar.gz -C presencelink-linux --strip-components=1
+cd presencelink-linux
+./presencelink
+```
+
+Enter the host's pairing code on first launch. The client listens for local Discord RPC connections at `$XDG_RUNTIME_DIR/discord-ipc-0`, falling back to a temporary directory when needed. Start the game after the socket is ready. Use Ctrl+C to stop.
+
+- **Autostart and recovery** ? Stop the foreground client and run `./install.sh` from the extracted directory on desktops with systemd. It installs to `~/.local/bin`, prompts for pairing if needed and enables a user service. Check logs with `journalctl --user -u presencelink -f`. Stop autostart with `systemctl --user disable --now presencelink`.
+- **Pairing** ? Run `./presencelink --pair` to replace the saved code. Use `./presencelink --host 192.168.1.10` to save a fallback host address or `--host auto` to clear it. Restart the service after changing settings.
+- **Privacy** ? Settings and the private pairing file live under `$XDG_CONFIG_HOME/presencelink` (normally `~/.config/presencelink`). Create `steam.off` or `updates.off` there to disable Steam matching or startup downloads. Use `--native-only` to skip process detection and database updates entirely.
+- **Detection** ? The client checks the user's processes under `/proc`. It recognizes Steam's `reaper SteamLaunch` AppID for native and Proton games and checks supported native executable paths. It prefers the newest Steam launch, then the newest matching executable. Steam games without a Discord mapping can display their local manifest title. Sandbox restrictions may hide the socket or processes. Windows RPC inside Wine or Proton may require a separate Windows pipe to Unix socket adapter for rich details.
+
+To build Linux archives from source, run `sh packaging/build-linux.sh` on Linux with Go 1.27.5+, Python 3.10+, tar and coreutils. Both architectures are packaged under `dist/`.
+
+## Windows quick start
 
 Download a Windows x64 package from [Releases](https://github.com/imnottimaq/PresenceLink/releases). Choose a stable release when available or try the [nightly build](https://github.com/imnottimaq/PresenceLink/releases/tag/nightly).
 
@@ -31,17 +54,17 @@ Leave both apps running. To launch them silently after signing in, select **Star
 
 Native Rich Presence takes priority. If the game sends its own activity, PresenceLink forwards its details and can replay the latest update after a brief disconnect.
 
-With **Automatic game detection** enabled, the gaming PC checks the current Windows session every three seconds. It chooses an activity in this order after native Rich Presence.
+With **Automatic game detection** enabled, the gaming PC checks the current user?s processes every three seconds. It chooses an activity in this order after native Rich Presence.
 
 1. **Steam AppID.** If Steam reports a running title and Discord lists its Steam ID, PresenceLink uses the corresponding Discord game, even when the executable name is unknown.
-2. **Executable match.** For other titles, PresenceLink checks executable names and paths. The foreground match wins, followed by the most recently started game.
+2. **Executable match.** For other titles, PresenceLink checks executable names and paths. On Windows the foreground match wins, followed by the most recently started game.
 3. **Steam title fallback.** If neither method finds a Discord game, PresenceLink looks for the active app's title in Steam's local library manifests, including additional library drives. Discord can show **Steam** with the title in the activity details. Apps launched through Steam may include software as well as games.
 
-The timer uses the matching process start time when available. Otherwise it starts when PresenceLink first sees the Steam AppID. Steam integration reads local Windows state and requires no Steam Web API key or public Steam profile. Disabling it leaves executable detection and native RPC available. To opt out before the first launch, create an empty `steam.off` file in `%LOCALAPPDATA%\DiscordLANBridge` on the gaming PC.
+The timer uses the matching process start time when available. Otherwise it starts when PresenceLink first sees the Steam AppID. Steam integration reads local system state and requires no Steam Web API key or public Steam profile. Disabling it leaves executable detection and native RPC available. To opt out before the first launch, create an empty `steam.off` file in `%LOCALAPPDATA%\DiscordLANBridge` on the gaming PC.
 
 Detection can miss launchers, games identified only by command-line arguments, and unknown or ambiguous executables. A shared executable name can also cause a false match. Turn off detection to use native Rich Presence alone.
 
-## Tray controls
+## Windows tray controls
 
 | Menu item | Where | Behavior |
 | --- | --- | --- |
@@ -78,7 +101,7 @@ The project still uses `%LOCALAPPDATA%\DiscordLANBridge` for compatibility. **Ke
 | The gaming client cannot open its pipe | Quit Discord and any other RPC bridge on the gaming PC. |
 | Connected but no activity appears | Check Discord's activity sharing settings. Open the tray logs on both PCs to see whether Discord acknowledged the activity. |
 
-PresenceLink supports Windows named pipe `discord-ipc-0` and the `SET_ACTIVITY` command. Games requiring other RPC commands may fail. Browser WebSocket RPC, voice, overlay and login are outside its scope.
+PresenceLink supports the Linux Unix socket or Windows named pipe `discord-ipc-0` and the `SET_ACTIVITY` command. Games requiring other RPC commands may fail. Browser WebSocket RPC, voice, overlay and login are outside its scope.
 
 ## Repository layout
 
@@ -88,7 +111,7 @@ PresenceLink supports Windows named pipe `discord-ipc-0` and the `SET_ACTIVITY` 
 | `internal/catalog/` | Game catalog generator and update logic |
 | `packaging/` | Build script, Inno Setup project and installer tests |
 | `licenses/` | Third-party license notices |
-| `.github/workflows/` | Windows CI and artifact upload |
+| `.github/workflows/` | Cross-platform CI and release publishing |
 
 Go tests live beside the code they exercise. Local builds write to `dist/` and keep compiler tools in `.build/`.
 
@@ -100,7 +123,7 @@ Use Windows x64, Go 1.27.5 or later and Python 3.10 or later. From the repositor
 .\packaging\build.ps1 -BinariesOnly
 ```
 
-The build downloads Discord's public game catalog, validates the Windows and Steam rules, and embeds the generated index in the binaries under `dist/`. Omit `-BinariesOnly` to also produce the installer, portable ZIP and checksums. The generated `internal/catalog/games.tsv` stays out of Git. The installed apps can detect games offline and require no Python runtime.
+The build downloads Discord's public game catalog, validates the Windows, Linux and Steam rules, and embeds the generated index in the binaries under `dist/`. Omit `-BinariesOnly` to also produce the installer, portable ZIP and checksums. The generated `internal/catalog/games.tsv` stays out of Git. The installed apps can detect games offline and require no Python runtime.
 
 For direct Go commands, generate the index first. CI uses the same snapshot for testing and packaging.
 
@@ -112,9 +135,9 @@ go vet ./...
 
 ## Windows packaging
 
-The shared Windows workflow tests the Go code, runs vet, builds the installer and portable ZIP, and tests installation and removal of both roles. Each run keeps its artifacts for 30 days. Release downloads remain available separately.
+The shared build workflow tests the Go code, runs vet, builds the installer and portable ZIP, and tests installation and removal of both roles. Each run keeps its artifacts for 30 days. Release downloads remain available separately.
 
-- **Nightly** runs on pushes to `main` and daily at 00:17 UTC. A successful build of the current branch tip replaces the `nightly` prerelease and moves its tag. Pull requests and manual runs of **Build Windows** only produce test artifacts.
+- **Nightly** runs on pushes to `main` and daily at 00:17 UTC. A successful build of the current branch tip replaces the `nightly` prerelease and moves its tag. Pull requests and manual runs of **Build PresenceLink** only produce test artifacts.
 - **Stable** runs only when a maintainer opens [Actions ? Stable Release](https://github.com/imnottimaq/PresenceLink/actions/workflows/stable.yml), selects **Run workflow**, chooses `main` and enters a new version such as `1.0.0`. The workflow builds that commit, verifies checksums and publishes `v1.0.0` as the latest release with generated notes. Existing tags are rejected.
 
 To create the same packages locally on Windows x64, run the following from the repository root.

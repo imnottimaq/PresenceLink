@@ -71,11 +71,17 @@ jobs:
         with:
           name: PresenceLink-${{ env.VERSION }}-windows-x64
           path: packages
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: PresenceLink-${{ env.VERSION }}-linux
+          path: packages
       - name: Verify packages and publish
         working-directory: packages
         shell: bash
         run: |
           set -euo pipefail
           sha256sum --check SHA256SUMS.txt
-          gh release create "v$VERSION" "PresenceLink-$VERSION-windows-x64-setup.exe" "PresenceLink-$VERSION-windows-x64-portable.zip" SHA256SUMS.txt \
+          sha256sum --check SHA256SUMS-linux.txt
+          cat SHA256SUMS-linux.txt >> SHA256SUMS.txt
+          gh release create "v$VERSION" "PresenceLink-$VERSION-windows-x64-setup.exe" "PresenceLink-$VERSION-windows-x64-portable.zip" *.tar.gz SHA256SUMS.txt \
             --target "$GITHUB_SHA" --title "PresenceLink v$VERSION" --generate-notes --latest
