@@ -27,14 +27,14 @@ try {
     $install = Start-Process -FilePath $compiler -ArgumentList $argsList -WindowStyle Hidden -Wait -PassThru
     if ($install.ExitCode) { throw "Inno Setup bootstrap failed ($($install.ExitCode))." }
 
-    go build -trimpath -ldflags '-H windowsgui -s -w' -o dist/DiscordPC.exe .
+    go build -trimpath -ldflags '-H windowsgui -s -w' -o dist/DiscordPC.exe ./cmd/presencelink
     if ($LASTEXITCODE) { throw 'Host build failed.' }
-    go build -trimpath -ldflags '-H windowsgui -s -w -X main.role=Game' -o dist/GamingPC.exe .
+    go build -trimpath -ldflags '-H windowsgui -s -w -X main.role=Game' -o dist/GamingPC.exe ./cmd/presencelink
     if ($LASTEXITCODE) { throw 'Client build failed.' }
     & "$inno\ISCC.exe" /Qp "/DAppVersion=$Version" 'packaging\PresenceLink.iss'
     if ($LASTEXITCODE) { throw 'Installer build failed.' }
 
-    $files = @('dist\DiscordPC.exe','dist\GamingPC.exe','README.md','LICENSE','go-LICENSE.txt','sys-LICENSE.txt','winio-LICENSE.txt')
+    $files = @('dist\DiscordPC.exe','dist\GamingPC.exe','README.md','LICENSE','licenses/go-LICENSE.txt','licenses/sys-LICENSE.txt','licenses/winio-LICENSE.txt')
     $portable = "dist\PresenceLink-$Version-windows-x64-portable.zip"
     Compress-Archive -LiteralPath $files -DestinationPath $portable -Force
     Get-FileHash -LiteralPath $portable,"dist\PresenceLink-$Version-windows-x64-setup.exe" |

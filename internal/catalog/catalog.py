@@ -15,5 +15,5 @@ for app in data:
         rows.setdefault(path,set()).add((app["id"]," ".join(app["name"].split())))
 lines=[f"{path}\t{id}\t{name}\n" for path,entries in sorted(rows.items()) if len(entries)==1 for id,name in entries]
 if len(lines)<5000: raise ValueError("incomplete game catalog")
-Path("games.tsv").write_text("".join(lines),encoding="utf-8",newline="\n")
+Path(__file__).with_name("games.tsv").write_text("".join(lines),encoding="utf-8",newline="\n")
 print(len(lines),"rules for",len({line.split("\t")[1] for line in lines}),"games")

@@ -35,7 +35,7 @@ Source: "..\dist\DiscordPC.exe"; DestDir: "{app}"; Components: host; Flags: igno
 Source: "..\dist\GamingPC.exe"; DestDir: "{app}"; Components: game; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\*-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\licenses\*-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{userprograms}\PresenceLink"; Filename: "{app}\DiscordPC.exe"; Components: host

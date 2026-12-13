@@ -1,4 +1,4 @@
-package main
+package catalog
 
 import (
 	"fmt"
@@ -34,13 +34,13 @@ func TestUpdates(t *testing.T) {
 		fmt.Fprint(w, "]")
 	}))
 	defer server.Close()
-	if !updatesEnabled(dir) || toggleUpdates(dir) != nil {
+	if !UpdatesEnabled(dir) || ToggleUpdates(dir) != nil {
 		t.Fatal("default")
 	}
 	if _, e := refresh(dir, catalog, server.URL); e != nil || calls.Load() != 0 {
 		t.Fatal("opt-out sent a request")
 	}
-	if toggleUpdates(dir) != nil || !updatesEnabled(dir) {
+	if ToggleUpdates(dir) != nil || !UpdatesEnabled(dir) {
 		t.Fatal("re-enable")
 	}
 	data, e := refresh(dir, catalog, server.URL)

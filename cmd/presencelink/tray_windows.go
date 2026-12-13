@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"lanbridge/internal/catalog"
 	"log"
 	"os"
 	"path/filepath"
@@ -195,7 +196,7 @@ func tray(h *hosts, dir string) {
 		}
 		add(checked(startupEnabled()), 5, "Start at sign-in")
 		if h != nil {
-			add(checked(updatesEnabled(dir)), 6, "Update game database at startup")
+			add(checked(catalog.UpdatesEnabled(dir)), 6, "Update game database at startup")
 		}
 		if h != nil {
 			flags := uintptr(0)
@@ -221,7 +222,7 @@ func tray(h *hosts, dir string) {
 			if cmd == 5 {
 				err = setStartup(!startupEnabled())
 			} else {
-				err = toggleUpdates(dir)
+				err = catalog.ToggleUpdates(dir)
 			}
 			if err != nil {
 				log.Print(err)

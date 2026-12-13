@@ -71,6 +71,18 @@ The project still uses `%LOCALAPPDATA%\DiscordLANBridge` for compatibility. **Ke
 
 PresenceLink supports Windows named pipe `discord-ipc-0` and the `SET_ACTIVITY` command. Games requiring other RPC commands may fail. Browser WebSocket RPC, voice, overlay and login are outside its scope.
 
+## Repository layout
+
+| Directory | Contents |
+| --- | --- |
+| `cmd/presencelink/` | Windows app, RPC bridge, discovery, process detection, tray and startup |
+| `internal/catalog/` | Embedded game data, catalog generator and update logic |
+| `packaging/` | Build script, Inno Setup project and installer tests |
+| `licenses/` | Third-party license notices |
+| `.github/workflows/` | Windows CI and artifact upload |
+
+Go tests live beside the code they exercise. Local builds write to `dist/` and keep compiler tools in `.build/`.
+
 ## Build from source
 
 Use Windows x64 and Go 1.27.5 or later. From the directory containing `go.mod`, run these commands in PowerShell.
@@ -78,11 +90,11 @@ Use Windows x64 and Go 1.27.5 or later. From the directory containing `go.mod`, 
 ```powershell
 go test -timeout 30s ./...
 go vet ./...
-go build -trimpath -ldflags "-H windowsgui -s -w" -o DiscordPC.exe .
-go build -trimpath -ldflags "-H windowsgui -s -w -X main.role=Game" -o GamingPC.exe .
+go build -trimpath -ldflags "-H windowsgui -s -w" -o DiscordPC.exe ./cmd/presencelink
+go build -trimpath -ldflags "-H windowsgui -s -w -X main.role=Game" -o GamingPC.exe ./cmd/presencelink
 ```
 
-The repository includes the offline index in `games.tsv`. To refresh it before building, run `python catalog.py` with Python 3.10 or later. The Windows apps do not require Python.
+The repository includes the offline index in `internal/catalog/games.tsv`. To refresh it before building, run `python internal/catalog/catalog.py` with Python 3.10 or later. The Windows apps do not require Python.
 
 ## Windows packaging
 
@@ -98,6 +110,6 @@ The script downloads a pinned Inno Setup compiler, verifies its SHA-256 checksum
 
 ## License
 
-PresenceLink's original code is available under the [MIT License](LICENSE). Third-party notices are included for [Go](go-LICENSE.txt), [golang.org/x/sys](sys-LICENSE.txt) and [go-winio](winio-LICENSE.txt). The game catalog comes from Discord. Game names and trademarks belong to their respective owners.
+PresenceLink's original code is available under the [MIT License](LICENSE). Third-party notices are included for [Go](licenses/go-LICENSE.txt), [golang.org/x/sys](licenses/sys-LICENSE.txt) and [go-winio](licenses/winio-LICENSE.txt). The game catalog comes from Discord. Game names and trademarks belong to their respective owners.
 
 PresenceLink is an independent project and is not affiliated with Discord.

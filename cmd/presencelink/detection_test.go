@@ -1,6 +1,7 @@
 package main
 
 import (
+	"lanbridge/internal/catalog"
 	"net"
 	"os"
 	"path/filepath"
@@ -10,7 +11,12 @@ import (
 )
 
 func TestLiveProcessScan(t *testing.T) {
-	db := gameIndex()
+	dir := t.TempDir()
+	if err := catalog.ToggleUpdates(dir); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := catalog.Start(dir)
+	db := parseIndex(data)
 	if len(db) < 5000 {
 		t.Fatal("missing catalog")
 	}

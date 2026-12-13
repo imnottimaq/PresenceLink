@@ -2,10 +2,10 @@ package main
 
 import (
 	"crypto/tls"
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"lanbridge/internal/catalog"
 	"log"
 	"net"
 	"os"
@@ -18,9 +18,6 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-//go:embed games.tsv
-var catalog string
-
 type gameInfo struct{ id, name string }
 type playing struct {
 	gameInfo
@@ -29,7 +26,6 @@ type playing struct {
 }
 type index map[string]map[string]gameInfo
 
-func gameIndex() index { return parseIndex(catalog) }
 func parseIndex(catalog string) index {
 	db := index{}
 	for line := range strings.SplitSeq(catalog, "\n") {
@@ -184,13 +180,15 @@ func (d *detector) eligible(g playing) bool {
 	return !d.disabled && d.native == 0 && g.id != "" && d.current == g && d.conn == nil
 }
 func (d *detector) run(h *hosts, cfg *tls.Config) {
-	db, updates := startCatalog(bridgeDir())
+	initial, updates := catalog.Start(bridgeDir())
+	db := parseIndex(initial)
 	log.Printf("Game detection ready (%d executable names)", len(db))
 	var next time.Time
 	for {
 		time.Sleep(3 * time.Second)
 		select {
-		case db = <-updates:
+		case data := <-updates:
+			db = parseIndex(data)
 			updates = nil
 		default:
 		}

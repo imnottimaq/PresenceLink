@@ -1,7 +1,8 @@
-package main
+package catalog
 
 import (
 	"crypto/sha256"
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +16,11 @@ import (
 	"strings"
 	"time"
 )
+
+//go:embed games.tsv
+var catalog string
+
+type gameInfo struct{ id, name string }
 
 const catalogURL = "https://discord.com/api/v9/applications/detectable"
 const maxCatalog = 64 << 20
@@ -60,13 +66,13 @@ func compileCatalog(raw []byte) (string, error) {
 	sort.Strings(lines)
 	return strings.Join(lines, ""), nil
 }
-func updatesEnabled(dir string) bool {
+func UpdatesEnabled(dir string) bool {
 	_, e := os.Stat(filepath.Join(dir, "updates.off"))
 	return os.IsNotExist(e)
 }
-func toggleUpdates(dir string) error {
+func ToggleUpdates(dir string) error {
 	p := filepath.Join(dir, "updates.off")
-	if updatesEnabled(dir) {
+	if UpdatesEnabled(dir) {
 		return os.WriteFile(p, nil, 0600)
 	}
 	return os.Remove(p)
@@ -107,7 +113,7 @@ func saveCatalog(dir, data string) error {
 	return os.Rename(f.Name(), filepath.Join(dir, "games.cache"))
 }
 func refresh(dir, current, url string) (string, error) {
-	if !updatesEnabled(dir) {
+	if !UpdatesEnabled(dir) {
 		return "", nil
 	}
 	client := http.Client{Timeout: 40 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -133,7 +139,7 @@ func refresh(dir, current, url string) (string, error) {
 	if strings.Count(data, "\n") < max(5000, strings.Count(current, "\n")*9/10) {
 		return "", errors.New("incomplete game catalog")
 	}
-	if !updatesEnabled(dir) || data == current {
+	if !UpdatesEnabled(dir) || data == current {
 		return "", nil
 	}
 	if e = saveCatalog(dir, data); e != nil {
@@ -141,14 +147,14 @@ func refresh(dir, current, url string) (string, error) {
 	}
 	return data, nil
 }
-func startCatalog(dir string) (index, <-chan index) {
+func Start(dir string) (string, <-chan string) {
 	data := cachedCatalog(dir)
-	db := parseIndex(data)
-	if !updatesEnabled(dir) {
+
+	if !UpdatesEnabled(dir) {
 		log.Print("Startup database updates disabled")
-		return db, nil
+		return data, nil
 	}
-	ch := make(chan index, 1)
+	ch := make(chan string, 1)
 	go func() {
 		next, e := refresh(dir, data, catalogURL)
 		if e != nil {
@@ -159,8 +165,8 @@ func startCatalog(dir string) (index, <-chan index) {
 			log.Print("Game database unchanged")
 			return
 		}
-		ch <- parseIndex(next)
+		ch <- next
 		log.Printf("Game database updated (%d rules)", strings.Count(next, "\n"))
 	}()
-	return db, ch
+	return data, ch
 }
