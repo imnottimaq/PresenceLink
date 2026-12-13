@@ -25,52 +25,70 @@ type playing struct {
 	pid     uint32
 	started int64
 }
-type index map[string]map[string]gameInfo
 
-func parseIndex(catalog string) (index, map[uint32]gameInfo) {
-	steam := map[uint32]gameInfo{}
-	db := index{}
-	for line := range strings.SplitSeq(catalog, "\n") {
-		fields := strings.SplitN(line, "\t", 3)
-		if len(fields) != 3 {
+// Most executable names have one rule. Keep collisions in the same backing
+// array instead of allocating a separate map for every executable.
+type rule struct {
+	suffix string
+	game   gameInfo
+	next   *rule
+}
+type index map[string]*rule
+
+func parseIndex(data string) (index, map[uint32]gameInfo) {
+	steam := make(map[uint32]gameInfo, strings.Count(data, "steam:"))
+	count := strings.Count(data, ".exe\t")
+	db := make(index, count)
+	rules := make([]rule, 0, count)
+	for line := range strings.SplitSeq(data, "\n") {
+		path, rest, ok := strings.Cut(line, "\t")
+		if !ok {
 			continue
 		}
-		path := fields[0]
+		id, name, ok := strings.Cut(rest, "\t")
+		if !ok || id == "" || name == "" {
+			continue
+		}
+		game := gameInfo{id, name}
 		if key, ok := strings.CutPrefix(path, "steam:"); ok {
-			if id, e := strconv.ParseUint(key, 10, 32); e == nil && id != 0 {
-				steam[uint32(id)] = gameInfo{fields[1], fields[2]}
+			if app, e := strconv.ParseUint(key, 10, 32); e == nil && app != 0 {
+				steam[uint32(app)] = game
 			}
 			continue
 		}
 		base := filepath.Base(path)
-		if db[base] == nil {
-			db[base] = map[string]gameInfo{}
-		}
-		db[base][path] = gameInfo{fields[1], fields[2]}
+		rules = append(rules, rule{path, game, db[base]})
+		db[base] = &rules[len(rules)-1]
 	}
 	return db, steam
 }
-func match(rules map[string]gameInfo, path string) gameInfo {
+func match(rules *rule, path string) gameInfo {
 	path = strings.ToLower(filepath.ToSlash(path))
 	var best gameInfo
 	size := 0
-	for suffix, g := range rules {
-		if len(suffix) > size && (path == suffix || strings.HasSuffix(path, "/"+suffix)) {
-			best = g
-			size = len(suffix)
+	for r := rules; r != nil; r = r.next {
+		if len(r.suffix) > size && (path == r.suffix || strings.HasSuffix(path, "/"+r.suffix)) {
+			best = r.game
+			size = len(r.suffix)
 		}
 	}
 	return best
 }
-func inspect(pid uint32, rules map[string]gameInfo) playing {
+func inspect(pid uint32, rules *rule) playing {
 	h, e := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
 	if e != nil {
 		return playing{}
 	}
 	defer windows.CloseHandle(h)
-	buf := make([]uint16, 32768)
+	buf := make([]uint16, windows.MAX_PATH)
 	n := uint32(len(buf))
-	if windows.QueryFullProcessImageName(h, 0, &buf[0], &n) != nil {
+	err := windows.QueryFullProcessImageName(h, 0, &buf[0], &n)
+	if errors.Is(err, windows.ERROR_INSUFFICIENT_BUFFER) {
+		buf = make([]uint16, 32768)
+		n = uint32(len(buf))
+		err = windows.QueryFullProcessImageName(h, 0, &buf[0], &n)
+	}
+	if err != nil {
 		return playing{}
 	}
 	g := match(rules, windows.UTF16ToString(buf[:n]))
@@ -82,6 +100,25 @@ func inspect(pid uint32, rules map[string]gameInfo) playing {
 		return playing{}
 	}
 	return playing{g, pid, created.Nanoseconds() / 1e9}
+}
+
+// Avoid allocating two strings for every unrelated process in a snapshot.
+// The slow path retains Windows Unicode decoding and case handling.
+func (db index) lookup(exe *[windows.MAX_PATH]uint16) *rule {
+	var lower [windows.MAX_PATH]byte
+	for i, c := range exe {
+		if c == 0 {
+			return db[string(lower[:i])]
+		}
+		if c > 127 {
+			return db[strings.ToLower(windows.UTF16ToString(exe[:]))]
+		}
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		lower[i] = byte(c)
+	}
+	return db[string(lower[:])]
 }
 func (db index) scan() (playing, error) {
 	var session, other, foreground uint32
@@ -101,7 +138,7 @@ func (db index) scan() (playing, error) {
 	p.Size = uint32(unsafe.Sizeof(p))
 	var best playing
 	for e = windows.Process32First(snap, &p); e == nil; e = windows.Process32Next(snap, &p) {
-		rules := db[strings.ToLower(windows.UTF16ToString(p.ExeFile[:]))]
+		rules := db.lookup(&p.ExeFile)
 		if rules == nil || windows.ProcessIdToSessionId(p.ProcessID, &other) != nil || other != session {
 			continue
 		}
@@ -187,29 +224,41 @@ func (d *detector) toggle(dir string) {
 func (d *detector) eligible(g playing) bool {
 	return !d.disabled && d.native == 0 && g.id != "" && d.current == g && d.conn == nil
 }
+func (d *detector) shouldScan() bool {
+	d.Lock()
+	defer d.Unlock()
+	return !d.disabled && d.native == 0
+}
 func (d *detector) run(h *hosts, cfg *tls.Config) {
-	initial, updates := catalog.Start(bridgeDir())
-	db, steam := parseIndex(initial)
+	dir := bridgeDir()
+	data, updates := catalog.Start(dir)
+	var db index
+	var steam map[uint32]gameInfo
 	var session steamSession
-	log.Printf("Game detection ready (%d executable names, %d Steam AppIDs)", len(db), len(steam))
+
 	var next time.Time
 	for {
 		time.Sleep(3 * time.Second)
 		select {
-		case data := <-updates:
-			db, steam = parseIndex(data)
+		case data = <-updates:
+			db = nil
+			steam = nil
 			updates = nil
 		default:
 		}
-		if enabled, _ := d.status(); !enabled {
-			session = steamSession{}
+		if !d.shouldScan() {
+			next = time.Time{}
 			continue
+		}
+		if db == nil {
+			db, steam = parseIndex(data)
+			log.Printf("Game detection ready (%d executable names, %d Steam AppIDs)", len(db), len(steam))
 		}
 		g, e := db.scan()
 		if e != nil {
 			continue
 		}
-		g = session.detect(bridgeDir(), steam, g)
+		g = session.detect(dir, steam, g)
 		d.Lock()
 		if d.disabled {
 			d.Unlock()

@@ -34,19 +34,26 @@ type appEntry struct {
 	}
 }
 
-func compileCatalog(raw []byte) (string, error) {
-	var apps []appEntry
-	if e := json.Unmarshal(raw, &apps); e != nil {
-		return "", e
+// Decode one application at a time to avoid retaining the full JSON response.
+func compileCatalog(src io.Reader) (string, error) {
+	limited := &io.LimitedReader{R: src, N: maxCatalog + 1}
+	dec := json.NewDecoder(limited)
+	token, err := dec.Token()
+	if err != nil || token != json.Delim('[') {
+		return "", errors.New("expected a catalog array")
 	}
-	rows := map[string]gameInfo{}
+	rows := make(map[string]gameInfo, strings.Count(catalog, "\n"))
 	add := func(key string, g gameInfo) {
 		if old, ok := rows[key]; ok && old != g {
 			g = gameInfo{}
 		}
 		rows[key] = g
 	}
-	for _, a := range apps {
+	for dec.More() {
+		var a appEntry
+		if err := dec.Decode(&a); err != nil {
+			return "", err
+		}
 		id, e := strconv.ParseUint(a.ID, 10, 64)
 		name := strings.Join(strings.Fields(a.Name), " ")
 		if e != nil || id == 0 || name == "" || strings.ContainsRune(name, 0) {
@@ -68,6 +75,15 @@ func compileCatalog(raw []byte) (string, error) {
 			}
 			add(path, gameInfo{a.ID, name})
 		}
+	}
+	if _, err := dec.Token(); err != nil {
+		return "", err
+	}
+	if err := dec.Decode(new(json.RawMessage)); err != io.EOF {
+		return "", errors.New("unexpected trailing catalog data")
+	}
+	if limited.N == 0 {
+		return "", errors.New("catalog too large")
 	}
 	lines := make([]string, 0, len(rows))
 	for path, g := range rows {
@@ -127,38 +143,68 @@ func saveCatalog(dir, data string) error {
 	}
 	return os.Rename(f.Name(), filepath.Join(dir, "games-v2.cache"))
 }
+
+// A validator belongs to one exact index. If the cache is lost or the
+// embedded snapshot changes, the next request must fetch a complete copy.
+func validator(dir, current string) string {
+	b, err := os.ReadFile(filepath.Join(dir, "games.etag"))
+	if err != nil {
+		return ""
+	}
+	hash, tag, ok := strings.Cut(string(b), "\n")
+	if !ok || len(tag) > 256 || strings.IndexFunc(tag, func(r rune) bool { return r < 32 || r == 127 }) >= 0 || hash != fmt.Sprintf("%x", sha256.Sum256([]byte(current))) {
+		return ""
+	}
+	return tag
+}
+
 func refresh(dir, current, url string) (string, error) {
 	if !UpdatesEnabled(dir) {
 		return "", nil
 	}
 	client := http.Client{Timeout: 40 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	r, e := client.Get(url)
+	req, e := http.NewRequest(http.MethodGet, url, nil)
+	if e != nil {
+		return "", e
+	}
+	tag := validator(dir, current)
+	if tag != "" {
+		req.Header.Set("If-None-Match", tag)
+	}
+	r, e := client.Do(req)
 	if e != nil {
 		return "", e
 	}
 	defer r.Body.Close()
-	if r.StatusCode != 200 {
+	if r.StatusCode == http.StatusNotModified && tag != "" {
+		return "", nil
+	}
+	if r.StatusCode != http.StatusOK {
 		return "", errors.New(r.Status)
 	}
-	b, e := io.ReadAll(io.LimitReader(r.Body, maxCatalog+1))
-	if e != nil {
-		return "", e
-	}
-	if len(b) > maxCatalog {
-		return "", errors.New("catalog too large")
-	}
-	data, e := compileCatalog(b)
+	data, e := compileCatalog(r.Body)
 	if e != nil {
 		return "", e
 	}
 	if !complete(data) || strings.Count(data, "\n") < max(5000, strings.Count(current, "\n")*9/10) {
 		return "", errors.New("incomplete game catalog")
 	}
-	if !UpdatesEnabled(dir) || data == current {
+	if !UpdatesEnabled(dir) {
 		return "", nil
 	}
-	if e = saveCatalog(dir, data); e != nil {
-		return "", e
+	if data != current {
+		if e = saveCatalog(dir, data); e != nil {
+			return "", e
+		}
+	}
+	if etag := r.Header.Get("ETag"); etag != "" && len(etag) <= 256 {
+		value := fmt.Sprintf("%x\n%s", sha256.Sum256([]byte(data)), etag)
+		if err := os.WriteFile(filepath.Join(dir, "games.etag"), []byte(value), 0600); err != nil {
+			log.Print("Could not cache ETag: ", err)
+		}
+	}
+	if data == current {
+		return "", nil
 	}
 	return data, nil
 }

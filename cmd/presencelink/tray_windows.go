@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unsafe"
@@ -23,9 +24,15 @@ var user32 = windows.NewLazySystemDLL("user32.dll")
 var shell32 = windows.NewLazySystemDLL("shell32.dll")
 var notify = shell32.NewProc("Shell_NotifyIconW")
 
+var uiProcs sync.Map // fixed Win32 procedure names shared by the tray and scanner
+
 //go:uintptrescapes
 func ui(name string, args ...uintptr) uintptr {
-	v, _, _ := user32.NewProc(name).Call(args...)
+	proc, ok := uiProcs.Load(name)
+	if !ok {
+		proc, _ = uiProcs.LoadOrStore(name, user32.NewProc(name))
+	}
+	v, _, _ := proc.(*windows.LazyProc).Call(args...)
 	return v
 }
 func wide(s string) *uint16 { p, _ := windows.UTF16PtrFromString(s); return p }
@@ -117,7 +124,7 @@ func trayStatus(h *hosts, connections, waiting int32) (int, string) {
 		return 0, "Host found at " + strings.TrimSuffix(auto, ":"+port)
 	}
 	if manual != "" {
-		return 2, "Searching LAN · fallback " + strings.TrimSuffix(manual, ":"+port)
+		return 2, "Searching LAN Â· fallback " + strings.TrimSuffix(manual, ":"+port)
 	}
 	return 2, "Searching for paired host"
 }

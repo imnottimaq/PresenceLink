@@ -10,6 +10,7 @@ updates.off
 detection.off
 steam.off
 games*.cache
+games.etag
 catalog-*.tmp
 /internal/catalog/games.tsv
 # Local development

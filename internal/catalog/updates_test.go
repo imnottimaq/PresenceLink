@@ -16,6 +16,14 @@ func TestUpdates(t *testing.T) {
 	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
+		if r.URL.Path == "/unchanged" {
+			if r.Header.Get("If-None-Match") != "W/\"test\"" {
+				t.Error("missing validator")
+			}
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", "W/\"test\"")
 		if r.URL.Path == "/fail" {
 			http.Error(w, "unavailable", 503)
 			return
@@ -47,6 +55,12 @@ func TestUpdates(t *testing.T) {
 	if e != nil || !strings.Contains(data, "game1.exe") || cachedCatalog(dir) != data {
 		t.Fatal(e)
 	}
+	if next, err := refresh(dir, data, server.URL+"/unchanged"); err != nil || next != "" {
+		t.Fatal("conditional refresh", err)
+	}
+	if validator(dir, "different snapshot") != "" {
+		t.Fatal("stale validator after cache loss")
+	}
 	for _, route := range []string{"/fail", "/bad"} {
 		if _, e = refresh(dir, data, server.URL+route); e == nil || cachedCatalog(dir) != data {
 			t.Fatal("bad update replaced cache")
@@ -61,14 +75,22 @@ func TestUpdates(t *testing.T) {
 	}
 }
 func TestCatalogFilters(t *testing.T) {
-	data, e := compileCatalog([]byte(`[{"id":"1","name":"One","executables":[{"os":"win32","name":"A.exe"},{"os":"win32","name":"B.exe","is_launcher":true},{"os":"win32","name":"C.exe","arguments":"arg"},{"os":"win32","name":"D.exe"}]},{"id":"2","name":"Two","executables":[{"os":"win32","name":"d.exe"}]}]`))
+	data, e := compileCatalog(strings.NewReader(`[{"id":"1","name":"One","executables":[{"os":"win32","name":"A.exe"},{"os":"win32","name":"B.exe","is_launcher":true},{"os":"win32","name":"C.exe","arguments":"arg"},{"os":"win32","name":"D.exe"}]},{"id":"2","name":"Two","executables":[{"os":"win32","name":"d.exe"}]}]`))
 	if e != nil || data != "a.exe\t1\tOne\n" {
 		t.Fatal(data, e)
 	}
 }
 func TestSteamRules(t *testing.T) {
-	data, e := compileCatalog([]byte("[{\"id\":\"99\",\"name\":\"Example\",\"third_party_skus\":[{\"distributor\":\"steam\",\"id\":\"730\"},{\"distributor\":\"steam\",\"id\":\"invalid\"},{\"distributor\":\"steam\",\"id\":\"0\"},{\"distributor\":\"xbox\",\"id\":\"42\"}]}]"))
+	data, e := compileCatalog(strings.NewReader("[{\"id\":\"99\",\"name\":\"Example\",\"third_party_skus\":[{\"distributor\":\"steam\",\"id\":\"730\"},{\"distributor\":\"steam\",\"id\":\"invalid\"},{\"distributor\":\"steam\",\"id\":\"0\"},{\"distributor\":\"xbox\",\"id\":\"42\"}]}]"))
 	if e != nil || data != "steam:730\t99\tExample\n" {
 		t.Fatal(e, data)
+	}
+}
+
+func TestRejectPartialResponse(t *testing.T) {
+	for _, bad := range []string{"[{}", "[]{}", "{}", "[{}]trailing"} {
+		if _, err := compileCatalog(strings.NewReader(bad)); err == nil {
+			t.Fatal("accepted", bad)
+		}
 	}
 }

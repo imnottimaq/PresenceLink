@@ -1,6 +1,7 @@
 package main
 
 import (
+	"golang.org/x/sys/windows"
 	"lanbridge/internal/catalog"
 	"net"
 	"os"
@@ -39,7 +40,7 @@ func TestLiveProcessScan(t *testing.T) {
 	}
 	name := strings.ToLower(filepath.Base(path))
 	entry := gameInfo{"123", "Test Game"}
-	mock := index{name: {name: entry}}
+	mock := index{name: {suffix: name, game: entry}}
 	g, e := mock.scan()
 	if e != nil || g.pid != uint32(os.Getpid()) || g.gameInfo != entry || g.started > time.Now().Unix() || g.started < time.Now().Unix()-60 {
 		t.Fatal(g, e)
@@ -92,5 +93,46 @@ func TestAutomaticPresence(t *testing.T) {
 	d.toggle(dir)
 	if enabled, _ := d.status(); !enabled {
 		t.Fatal("toggle on")
+	}
+}
+
+func TestRuleCollision(t *testing.T) {
+	for _, data := range []string{
+		"game.exe\t1\tGeneric\nbin/game.exe\t2\tSpecific\n",
+		"bin/game.exe\t2\tSpecific\ngame.exe\t1\tGeneric\n",
+	} {
+		db, _ := parseIndex(data)
+		if match(db["game.exe"], "C:/test/bin/game.exe").id != "2" || match(db["game.exe"], "C:/test/notbin/game.exe").id != "1" {
+			t.Fatal("expected longest matching path component")
+		}
+	}
+}
+
+func TestProcessLookup(t *testing.T) {
+	db, _ := parseIndex("bin/game.exe\t1\tGame\n????.exe\t2\tUnicode\n")
+	for name, want := range map[string]string{"GAME.ExE": "1", "????.EXE": "2", "other.exe": ""} {
+		var buf [windows.MAX_PATH]uint16
+		copy(buf[:], windows.StringToUTF16(name))
+		r := db.lookup(&buf)
+		if r == nil && want != "" || r != nil && r.game.id != want {
+			t.Fatal(name)
+		}
+	}
+}
+func TestNativePausesScan(t *testing.T) {
+	var d detector
+	d.nativeChange(1)
+	d.nativeChange(1)
+	d.nativeChange(-1)
+	if d.shouldScan() {
+		t.Fatal("scanning while native RPC is active")
+	}
+	d.nativeChange(-1)
+	if !d.shouldScan() {
+		t.Fatal("detection did not resume")
+	}
+	d.disabled = true
+	if d.shouldScan() {
+		t.Fatal("detection disabled")
 	}
 }
