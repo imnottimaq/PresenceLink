@@ -1,0 +1,16 @@
+# Windows builds and release packages
+*.exe
+*.zip
+*.test
+*.log
+# Local bridge state and pairing secrets
+Host.txt
+Game.txt
+updates.off
+detection.off
+games.cache
+catalog-*.tmp
+# Local development
+.env
+.venv/
+__pycache__/

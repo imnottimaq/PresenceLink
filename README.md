@@ -1,0 +1,86 @@
+# PresenceLink
+
+Play on one Windows PC and show the game on your Discord profile from another. PresenceLink forwards native Rich Presence over your LAN. For games without built-in support, it can show the game title and elapsed playtime.
+
+| PC | Run | What it does |
+| --- | --- | --- |
+| Gaming PC | `GamingPC.exe` | Receives game activity, detects running games and finds the paired host |
+| Discord PC | `DiscordPC.exe` | Passes activity to the signed-in Discord desktop app |
+
+Both apps run in the Windows system tray. You need two Windows x64 PCs on the same trusted LAN and a single Discord desktop session. No Discord token, bot or port forwarding is required.
+
+## Quick start
+
+Start with the two executables from a packaged build, or [build them from source](#build-from-source). Put each executable in a permanent folder before enabling startup.
+
+1. **On the Discord PC**, sign in to Discord desktop and enable activity sharing. Run `DiscordPC.exe` and keep the private pairing code handy.
+2. **On the gaming PC**, quit Discord completely, including its tray icon. Run `GamingPC.exe` and enter the pairing code.
+3. **Press Enter for automatic discovery.** If your network blocks broadcasts, enter the Discord PC's private IPv4 address as a fallback. On later runs, Enter keeps the saved address and `-` clears it.
+4. **Launch a game.** Hover over the gaming PC's tray icon to check the connection. A blue dot means ready, green means connected, and amber means searching or connecting.
+
+Leave both apps running. To launch them silently after signing in, select **Start at sign-in** on each PC. Use **Quit bridge** to stop the app until you launch it again or sign back in.
+
+## How activity is selected
+
+Native Rich Presence takes priority. If the game sends its own activity, PresenceLink forwards its details and can replay the latest update after a brief disconnect.
+
+With **Automatic game detection** enabled, the gaming PC checks the current Windows session every three seconds. It matches executable names and paths against a local game catalog. When several games match, the foreground game wins, followed by the most recently started game. A stable match supplies the game's Discord application ID and process start time.
+
+Detection can miss launchers, games identified only by command-line arguments, and unknown or ambiguous executables. A shared executable name can also cause a false match. Turn off detection to use native Rich Presence alone.
+
+## Tray controls
+
+| Menu item | Where | Behavior |
+| --- | --- | --- |
+| Start at sign-in | Both PCs | Starts the current executable for your Windows user. Toggle it off before moving the file and back on afterward. |
+| Automatic game detection | Gaming PC | Enables the local fallback for games without native activity. On by default. |
+| Update game database at startup | Gaming PC | Checks [Discord's public catalog](https://discord.com/api/v9/applications/detectable) over HTTPS in the background. On by default. |
+| Open log / Open bridge folder | Both PCs | Opens local diagnostics or the settings directory. |
+| Quit bridge | Both PCs | Stops the bridge and its recovery process without changing sign-in preferences. |
+
+The client starts with cached or bundled data. If a download fails validation, the existing catalog stays in use. To opt out before the first launch, create an empty `updates.off` file in `%LOCALAPPDATA%\DiscordLANBridge` on the gaming PC. Updates only change game data.
+
+**Crash recovery** runs in a second process. After an unexpected exit, it restarts the worker after two seconds. Repeated failures double the delay up to one minute. Two processes in Task Manager are expected.
+
+## Network and privacy
+
+| Inbound port | Allow on | Purpose |
+| --- | --- | --- |
+| UDP 47836 | Gaming PC | Authenticated discovery broadcasts every two seconds |
+| TCP 47835 | Discord PC | Mutually authenticated TLS 1.3 connection for activity |
+
+Limit firewall rules to your private network and local subnet. Discovery announcements expire after six seconds. Keep the two system clocks within two minutes of each other.
+
+Process matching stays on the gaming PC. PresenceLink does not upload your process list or executable paths. Native activity may contain details supplied by the game. Discord controls who sees your activity.
+
+The project still uses `%LOCALAPPDATA%\DiscordLANBridge` for compatibility. **Keep `Host.txt` and `Game.txt` private.** They store the pairing code in plain text. To rotate it, quit both apps, delete `Host.txt` on the Discord PC and `Game.txt` on the gaming PC, then pair again.
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| The host never appears | Check UDP 47836, the clocks and Wi-Fi client isolation. Try the host's private IPv4 address as a fallback. |
+| The host appears but the game never connects | Check TCP 47835 and confirm Discord desktop is running on the host. Restart the game after the bridge is ready. |
+| The gaming client cannot open its pipe | Quit Discord and any other RPC bridge on the gaming PC. |
+| Connected but no activity appears | Check Discord's activity sharing settings. Open the tray logs on both PCs to see whether Discord acknowledged the activity. |
+
+PresenceLink supports Windows named pipe `discord-ipc-0` and the `SET_ACTIVITY` command. Games requiring other RPC commands may fail. Browser WebSocket RPC, voice, overlay and login are outside its scope.
+
+## Build from source
+
+Use Windows x64 and Go 1.27.5 or later. From the directory containing `go.mod`, run these commands in PowerShell.
+
+```powershell
+go test -timeout 30s ./...
+go vet ./...
+go build -trimpath -ldflags "-H windowsgui -s -w" -o DiscordPC.exe .
+go build -trimpath -ldflags "-H windowsgui -s -w -X main.role=Game" -o GamingPC.exe .
+```
+
+The repository includes the offline index in `games.tsv`. To refresh it before building, run `python catalog.py` with Python 3.10 or later. The Windows apps do not require Python.
+
+## License
+
+PresenceLink's original code is available under the [MIT License](LICENSE). Third-party notices are included for [Go](go-LICENSE.txt), [golang.org/x/sys](sys-LICENSE.txt) and [go-winio](winio-LICENSE.txt). The game catalog comes from Discord. Game names and trademarks belong to their respective owners.
+
+PresenceLink is an independent project and is not affiliated with Discord.

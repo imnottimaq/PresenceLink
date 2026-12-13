@@ -1,0 +1,68 @@
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+)
+
+func TestUpdates(t *testing.T) {
+	dir := t.TempDir()
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.URL.Path == "/fail" {
+			http.Error(w, "unavailable", 503)
+			return
+		}
+		if r.URL.Path == "/bad" {
+			fmt.Fprint(w, "[]")
+			return
+		}
+		fmt.Fprint(w, "[")
+		for i := 1; i <= 10500; i++ {
+			if i > 1 {
+				fmt.Fprint(w, ",")
+			}
+			fmt.Fprintf(w, `{"id":"%d","name":"Game","executables":[{"os":"win32","name":"game%d.exe"}]}`, i, i)
+		}
+		fmt.Fprint(w, "]")
+	}))
+	defer server.Close()
+	if !updatesEnabled(dir) || toggleUpdates(dir) != nil {
+		t.Fatal("default")
+	}
+	if _, e := refresh(dir, catalog, server.URL); e != nil || calls.Load() != 0 {
+		t.Fatal("opt-out sent a request")
+	}
+	if toggleUpdates(dir) != nil || !updatesEnabled(dir) {
+		t.Fatal("re-enable")
+	}
+	data, e := refresh(dir, catalog, server.URL)
+	if e != nil || !strings.Contains(data, "game1.exe") || cachedCatalog(dir) != data {
+		t.Fatal(e)
+	}
+	for _, route := range []string{"/fail", "/bad"} {
+		if _, e = refresh(dir, data, server.URL+route); e == nil || cachedCatalog(dir) != data {
+			t.Fatal("bad update replaced cache")
+		}
+	}
+	if e = saveCatalog(dir, catalog); e != nil || cachedCatalog(dir) != catalog {
+		t.Fatal("cache replacement", e)
+	}
+	os.WriteFile(filepath.Join(dir, "games.cache"), []byte("broken"), 0600)
+	if cachedCatalog(dir) != catalog {
+		t.Fatal("no fallback")
+	}
+}
+func TestCatalogFilters(t *testing.T) {
+	data, e := compileCatalog([]byte(`[{"id":"1","name":"One","executables":[{"os":"win32","name":"A.exe"},{"os":"win32","name":"B.exe","is_launcher":true},{"os":"win32","name":"C.exe","arguments":"arg"},{"os":"win32","name":"D.exe"}]},{"id":"2","name":"Two","executables":[{"os":"win32","name":"d.exe"}]}]`))
+	if e != nil || data != "a.exe\t1\tOne\n" {
+		t.Fatal(data, e)
+	}
+}

@@ -1,0 +1,166 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+const catalogURL = "https://discord.com/api/v9/applications/detectable"
+const maxCatalog = 64 << 20
+
+type appEntry struct {
+	ID, Name    string
+	Executables []struct {
+		Name, OS, Arguments string
+		Launcher            bool `json:"is_launcher"`
+	}
+}
+
+func compileCatalog(raw []byte) (string, error) {
+	var apps []appEntry
+	if e := json.Unmarshal(raw, &apps); e != nil {
+		return "", e
+	}
+	rows := map[string]gameInfo{}
+	for _, a := range apps {
+		id, e := strconv.ParseUint(a.ID, 10, 64)
+		name := strings.Join(strings.Fields(a.Name), " ")
+		if e != nil || id == 0 || name == "" || strings.ContainsRune(name, 0) {
+			continue
+		}
+		for _, x := range a.Executables {
+			path := strings.ToLower(strings.ReplaceAll(x.Name, "\\", "/"))
+			if x.OS != "win32" || x.Launcher || x.Arguments != "" || !strings.HasSuffix(path, ".exe") || strings.HasPrefix(path, ">") || strings.ContainsAny(path, "\t\r\n\x00") {
+				continue
+			}
+			g := gameInfo{a.ID, name}
+			if old, ok := rows[path]; ok && old != g {
+				g = gameInfo{}
+			}
+			rows[path] = g
+		}
+	}
+	lines := make([]string, 0, len(rows))
+	for path, g := range rows {
+		if g.id != "" {
+			lines = append(lines, path+"\t"+g.id+"\t"+g.name+"\n")
+		}
+	}
+	sort.Strings(lines)
+	return strings.Join(lines, ""), nil
+}
+func updatesEnabled(dir string) bool {
+	_, e := os.Stat(filepath.Join(dir, "updates.off"))
+	return os.IsNotExist(e)
+}
+func toggleUpdates(dir string) error {
+	p := filepath.Join(dir, "updates.off")
+	if updatesEnabled(dir) {
+		return os.WriteFile(p, nil, 0600)
+	}
+	return os.Remove(p)
+}
+func cachedCatalog(dir string) string {
+	p := filepath.Join(dir, "games.cache")
+	info, e := os.Stat(p)
+	if e != nil || info.Size() > maxCatalog {
+		return catalog
+	}
+	b, e := os.ReadFile(p)
+	if e != nil {
+		return catalog
+	}
+	hash, data, ok := strings.Cut(string(b), "\n")
+	if !ok || hash != fmt.Sprintf("%x", sha256.Sum256([]byte(data))) || strings.Count(data, "\n") < 5000 {
+		return catalog
+	}
+	return data
+}
+func saveCatalog(dir, data string) error {
+	f, e := os.CreateTemp(dir, "catalog-*.tmp")
+	if e != nil {
+		return e
+	}
+	defer os.Remove(f.Name())
+	_, e = fmt.Fprintf(f, "%x\n%s", sha256.Sum256([]byte(data)), data)
+	if e == nil {
+		e = f.Sync()
+	}
+	closeErr := f.Close()
+	if e != nil {
+		return e
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(f.Name(), filepath.Join(dir, "games.cache"))
+}
+func refresh(dir, current, url string) (string, error) {
+	if !updatesEnabled(dir) {
+		return "", nil
+	}
+	client := http.Client{Timeout: 40 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	r, e := client.Get(url)
+	if e != nil {
+		return "", e
+	}
+	defer r.Body.Close()
+	if r.StatusCode != 200 {
+		return "", errors.New(r.Status)
+	}
+	b, e := io.ReadAll(io.LimitReader(r.Body, maxCatalog+1))
+	if e != nil {
+		return "", e
+	}
+	if len(b) > maxCatalog {
+		return "", errors.New("catalog too large")
+	}
+	data, e := compileCatalog(b)
+	if e != nil {
+		return "", e
+	}
+	if strings.Count(data, "\n") < max(5000, strings.Count(current, "\n")*9/10) {
+		return "", errors.New("incomplete game catalog")
+	}
+	if !updatesEnabled(dir) || data == current {
+		return "", nil
+	}
+	if e = saveCatalog(dir, data); e != nil {
+		return "", e
+	}
+	return data, nil
+}
+func startCatalog(dir string) (index, <-chan index) {
+	data := cachedCatalog(dir)
+	db := parseIndex(data)
+	if !updatesEnabled(dir) {
+		log.Print("Startup database updates disabled")
+		return db, nil
+	}
+	ch := make(chan index, 1)
+	go func() {
+		next, e := refresh(dir, data, catalogURL)
+		if e != nil {
+			log.Printf("Database update failed, keeping local catalog: %v", e)
+			return
+		}
+		if next == "" {
+			log.Print("Game database unchanged")
+			return
+		}
+		ch <- parseIndex(next)
+		log.Printf("Game database updated (%d rules)", strings.Count(next, "\n"))
+	}()
+	return db, ch
+}
