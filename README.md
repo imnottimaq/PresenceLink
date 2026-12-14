@@ -8,7 +8,7 @@ Play on Linux or Windows and show your game on Discord running on a separate Win
 | Windows gaming PC | `GamingPC.exe` | Receives game activity, detects running games and finds the paired host |
 | Discord PC | `DiscordPC.exe` | Passes activity to the signed-in Discord desktop app |
 
-Run Discord desktop on the Windows x64 host. Connect both PCs to the same trusted LAN. The Windows apps use the system tray. The Linux client runs in a terminal or as a systemd user service. No Discord token, bot or port forwarding is required.
+Run Discord desktop on the Windows x64 host. Connect both PCs to the same trusted LAN. Both platforms support the system tray. The Linux client runs in a terminal or as a systemd user service. No Discord token, bot or port forwarding is required.
 
 ## Linux gaming PC
 
@@ -25,6 +25,7 @@ cd presencelink-linux
 
 Enter the host's pairing code on first launch. The client listens for local Discord RPC connections at `$XDG_RUNTIME_DIR/discord-ipc-0`, falling back to a temporary directory when needed. Start the game after the socket is ready. Use Ctrl+C to stop.
 
+- **System tray** Open the PresenceLink icon to check the connection, toggle game detection, Steam matching or startup database updates, or quit. Amber means searching or connecting, blue means the host is ready, and green means activity is connected. The icon uses StatusNotifierItem over D-Bus. On GNOME you may need the [AppIndicator extension](https://extensions.gnome.org/extension/615/appindicator-support/). The client works without a panel. Use `--no-tray` to disable the icon.
 - **Autostart and recovery** ? Stop the foreground client and run `./install.sh` from the extracted directory on desktops with systemd. It installs to `~/.local/bin`, prompts for pairing if needed and enables a user service. Check logs with `journalctl --user -u presencelink -f`. Stop autostart with `systemctl --user disable --now presencelink`.
 - **Pairing** ? Run `./presencelink --pair` to replace the saved code. Use `./presencelink --host 192.168.1.10` to save a fallback host address or `--host auto` to clear it. Restart the service after changing settings.
 - **Privacy** ? Settings and the private pairing file live under `$XDG_CONFIG_HOME/presencelink` (normally `~/.config/presencelink`). Create `steam.off` or `updates.off` there to disable Steam matching or startup downloads. Use `--native-only` to skip process detection and database updates entirely.
@@ -150,6 +151,6 @@ The script downloads a pinned Inno Setup compiler, verifies its SHA-256 checksum
 
 ## License
 
-PresenceLink's original code is available under the [MIT License](LICENSE). Third-party notices are included for [Go](licenses/go-LICENSE.txt), [golang.org/x/sys](licenses/sys-LICENSE.txt) and [go-winio](licenses/winio-LICENSE.txt). The game catalog comes from Discord. Game names and trademarks belong to their respective owners.
+PresenceLink's original code is available under the [MIT License](LICENSE). Third-party notices are included for [Go](licenses/go-LICENSE.txt), [golang.org/x/sys](licenses/sys-LICENSE.txt), [go-winio](licenses/winio-LICENSE.txt), [systray](licenses/systray-LICENSE.txt) and [godbus](licenses/dbus-LICENSE.txt). The game catalog comes from Discord. Game names and trademarks belong to their respective owners.
 
 PresenceLink is an independent project and is not affiliated with Discord.

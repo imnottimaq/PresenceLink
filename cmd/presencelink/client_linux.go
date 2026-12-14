@@ -133,6 +133,7 @@ func runLinux() error {
 	pair := flag.Bool("pair", false, "save a new pairing code and exit")
 	host := flag.String("host", "", "save a fallback private IPv4 address (auto clears it)")
 	nativeOnly := flag.Bool("native-only", false, "forward native RPC only, without scanning processes")
+	noTray := flag.Bool("no-tray", false, "disable the desktop tray icon")
 	flag.Parse()
 	if flag.NArg() != 0 {
 		return errors.New("unexpected arguments, use --help")
@@ -178,7 +179,12 @@ func runLinux() error {
 	cfg := config(seed, false)
 	go h.listen(seed)
 	if !*nativeOnly {
+		_, err := os.Stat(filepath.Join(configDir, "detection.off"))
+		detection.disabled = !os.IsNotExist(err)
 		go detection.run(h, cfg)
+	}
+	if !*noTray {
+		go linuxTray(h, configDir, *nativeOnly, func() { l.Close() })
 	}
 	log.Printf("PresenceLink listening at %s", l.Addr())
 	for {
