@@ -9,8 +9,11 @@ import tempfile
 
 with tempfile.TemporaryDirectory() as tmp, socket.socket(socket.AF_UNIX) as ipc:
     env = dict(os.environ, WINEPREFIX=tmp + "/prefix", WINEDEBUG="-all", XDG_RUNTIME_DIR=tmp)
-    wine = shutil.which("wine") or shutil.which("wine64")
-    server = shutil.which("wineserver") or shutil.which("wineserver64")
+    # Debian and Ubuntu move these between lib/wine and multiarch directories.
+    paths = subprocess.check_output(["dpkg-query", "-L", "wine64"], text=True).splitlines()
+    binaries = {Path(p).name: p for p in paths if p.startswith("/usr/lib/") and os.access(p, os.X_OK) and Path(p).is_file()}
+    wine = binaries.get("wine64") or binaries.get("wine") or shutil.which("wine64-stable")
+    server = binaries.get("wineserver64") or binaries.get("wineserver") or shutil.which("wineserver")
     if not wine or not server:
         raise RuntimeError("Install the Wine command wrappers and the x64 runtime")
     subprocess.run([wine, "wineboot", "-i"], env=env, check=True, timeout=90)

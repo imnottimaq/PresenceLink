@@ -20,7 +20,15 @@ func wineBridge(args []string) error {
 		return errors.New("Wine helper missing, build with packaging/build-linux.sh")
 	}
 	if len(args) == 0 {
-		args = []string{"wine"}
+		for _, name := range []string{"wine", "wine64", "wine64-stable", "wine-stable"} {
+			if path, e := exec.LookPath(name); e == nil {
+				args = []string{path}
+				break
+			}
+		}
+		if len(args) == 0 {
+			return errors.New("Wine not found. Specify a runner after --wine")
+		}
 	}
 	path := socketPath()
 	info, e := os.Stat(path)
