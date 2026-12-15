@@ -10,6 +10,9 @@ on:
 permissions:
   contents: read
 
+env:
+  RELEASE_CHANNEL: ${{ github.workflow == 'Build PresenceLink' && 'Nightly' || 'Stable' }}
+
 jobs:
   windows:
     name: Windows x64
@@ -76,8 +79,14 @@ jobs:
         run: dbus-run-session -- env PRESENCELINK_TEST_TRAY=1 go test -timeout 60s ./...
       - name: Vet
         run: go vet ./...
+      - name: Install Wine helper cross-compiler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix wine64
       - name: Build x64 and ARM64 archives
         run: sh packaging/build-linux.sh "$VERSION" --prepared
+      - name: Exercise the packaged adapter in a Wine prefix
+        run: python3 wine/test_bridge.py "./dist/PresenceLink-$VERSION-linux-x64/presencelink"
       - name: Smoke test the packaged client
         run: |
           set -eu

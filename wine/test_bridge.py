@@ -1,0 +1,31 @@
+"""Smoke-test a packaged adapter with Wine in a disposable prefix."""
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+
+with tempfile.TemporaryDirectory() as tmp, socket.socket(socket.AF_UNIX) as ipc:
+    env = dict(os.environ, WINEPREFIX=tmp + "/prefix", WINEDEBUG="-all", XDG_RUNTIME_DIR=tmp)
+    wine = "/usr/lib/wine/wine64"
+    game = tmp + "/game.exe"
+    subprocess.run(["x86_64-w64-mingw32-gcc", "wine/test_client.c", "-o", game], check=True)
+    ipc.bind(tmp + "/discord-ipc-0")
+    ipc.listen()
+    ipc.settimeout(60)
+    adapter = subprocess.Popen([sys.argv[1], "--wine", wine], env=env)
+    try:
+        client = subprocess.Popen([wine, game], env=env)
+        with ipc.accept()[0] as conn:
+            conn.settimeout(10)
+            hello = b'{"v":1,"client_id":"123"}'
+            expected = bytes(4) + len(hello).to_bytes(4, "little") + hello
+            with conn.makefile("rb") as stream:
+                assert stream.read(len(expected)) == expected
+            conn.sendall(b"READY")
+        assert client.wait(timeout=10) == 0
+    finally:
+        adapter.terminate()
+        adapter.wait(timeout=10)
+        subprocess.run(["/usr/lib/wine/wineserver64", "-k"], env=env, check=False)

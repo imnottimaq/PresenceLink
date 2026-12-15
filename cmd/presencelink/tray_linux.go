@@ -34,17 +34,19 @@ func linuxTray(h *hosts, dir string, nativeOnly bool, quit func()) {
 	systray.AddSeparator()
 	// Nil click channels disable these select cases in native-only mode.
 	games, steam, updates := new(systray.MenuItem), new(systray.MenuItem), new(systray.MenuItem)
-	if !nativeOnly {
+	if h != nil && !nativeOnly {
 		enabled, _ := detection.status()
 		games = systray.AddMenuItemCheckbox("Detect games", "", enabled)
 		steam = systray.AddMenuItemCheckbox("Steam integration", "", steamEnabled(dir))
 		updates = systray.AddMenuItemCheckbox("Update game database on startup", "", catalog.UpdatesEnabled(dir))
 		systray.AddSeparator()
 	}
+	settings := systray.AddMenuItem("Settings and pairing", "")
+	diagnostic := systray.AddMenuItem("Diagnose connection", "")
 	exit := systray.AddMenuItem("Quit PresenceLink", "")
 	// systray sends clicks without blocking. Queue a click while a status
 	// update or preference write is in progress, before exporting the menu.
-	for _, item := range []*systray.MenuItem{games, steam, updates, exit} {
+	for _, item := range []*systray.MenuItem{games, steam, updates, settings, diagnostic, exit} {
 		if item.ClickedCh != nil {
 			item.ClickedCh = make(chan struct{}, 1)
 		}
@@ -56,6 +58,12 @@ func linuxTray(h *hosts, dir string, nativeOnly bool, quit func()) {
 	for {
 		select {
 		case <-ticker.C:
+			if games.ClickedCh != nil {
+				enabled, _ := detection.status()
+				setChecked(games, enabled)
+				setChecked(steam, steamEnabled(dir))
+				setChecked(updates, catalog.UpdatesEnabled(dir))
+			}
 			next, msg := trayStatus(h, active.Load(), pending.Load())
 			if next != index {
 				index = next
@@ -80,6 +88,10 @@ func linuxTray(h *hosts, dir string, nativeOnly bool, quit func()) {
 				log.Print("Database preference: ", err)
 			}
 			setChecked(updates, catalog.UpdatesEnabled(dir))
+		case <-settings.ClickedCh:
+			go showSettings()
+		case <-diagnostic.ClickedCh:
+			go diagnoseWindow()
 		case <-exit.ClickedCh:
 			quit()
 			return
@@ -88,6 +100,9 @@ func linuxTray(h *hosts, dir string, nativeOnly bool, quit func()) {
 }
 
 func setChecked(item *systray.MenuItem, enabled bool) {
+	if item.Checked() == enabled {
+		return
+	}
 	if enabled {
 		item.Check()
 	} else {

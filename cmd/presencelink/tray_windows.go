@@ -144,6 +144,8 @@ func tray(h *hosts, dir string) {
 			add(0, 1, "Open log")
 		}
 		add(0, 2, "Open bridge folder")
+		add(0, 8, "Settings and pairing")
+		add(0, 9, "Diagnose connection")
 		checked := func(value bool) uintptr {
 			if value {
 				return 8
@@ -170,6 +172,10 @@ func tray(h *hosts, dir string) {
 		cmd := ui("TrackPopupMenu", m, 0x102, uintptr(p.x), uintptr(p.y), 0, n.window, 0)
 		ui("PostMessageW", n.window, 0, 0, 0)
 		switch cmd {
+		case 8:
+			go showSettings()
+		case 9:
+			go diagnoseWindow()
 		case 1:
 			open(path)
 		case 2:
@@ -209,6 +215,11 @@ func tray(h *hosts, dir string) {
 			}
 		case 0x113:
 			update()
+			select {
+			case msg := <-balloons:
+				showBalloon(n, msg)
+			default:
+			}
 		case created:
 			registered = false
 			update()

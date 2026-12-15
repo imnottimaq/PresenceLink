@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+{{if .Refresh}}<meta http-equiv="refresh" content="2">{{end}}
+<title>PresenceLink · Settings</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:700px;padding:36px 18px;background:#11131d;color:#edf1ff;font:15px/1.55 system-ui,sans-serif;color-scheme:dark}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1,h2,p{margin:0}h1{font-size:25px;letter-spacing:-.8px}h2{font-size:16px;margin-bottom:10px}
+small,p{color:#b6bed6}section,aside{background:#1b1f30;border:1px solid #30374e;border-radius:16px;padding:20px;margin-top:16px;overflow-wrap:anywhere}
+aside{color:#9fe6d4;background:#142c31}button,select,input{font:inherit;border:1px solid #455071;background:#272f46;border-radius:9px;padding:7px 13px;color:inherit;max-width:100%}
+button{cursor:pointer}button:hover{background:#414e73}button.primary{background:#6456dc;border-color:#9288ff}button.primary:hover{background:#796af7}
+.row+.row{padding-top:12px;border-top:1px solid #31384d;margin-top:12px}label{display:block;margin:12px 0}input[type=checkbox]{accent-color:#8e84ff}
+strong{display:block;font:600 25px monospace;color:#9fe6d4;margin:12px 0}small{font-size:13px}.actions{display:flex;gap:8px;flex-wrap:wrap}
+</style></head>
+<body><header><h1>PresenceLink</h1><small>{{if .Host}}Discord PC{{else}}Gaming PC{{end}} · {{.Version}}</small></header>
+<form method="post">
+<section><div class="row"><b>{{.Status}}</b><button name="do" value="diagnose">Diagnose connection</button></div></section>
+{{if .Result}}<aside role="status">{{.Result}}</aside>{{end}}
+{{if .Host}}
+<section><h2>Pair a gaming PC</h2>
+{{if .Peer}}<p>Request from {{.Peer}}. Approve only if this fingerprint matches the one on your gaming PC.</p>
+<strong>{{.ID}}</strong><input type="hidden" name="id" value="{{.ID}}">
+<button class="primary" name="do" value="approve">Approve matching device</button> <button name="do" value="deny">Decline</button>
+{{else if .Armed}}<p>Waiting for the gaming PC… Press Enter at its pairing prompt.</p>
+{{else}}<div class="row"><p>Allow one request for 90 seconds.</p><button name="do" value="arm">Allow pairing</button></div>{{end}}</section>
+{{else}}
+<section><div class="row"><div><b>Fallback IPv4</b><p>Leave blank for LAN discovery only.</p></div><div class="actions"><input aria-label="Fallback IPv4" name="ip" size="16" placeholder="Automatic" value="{{.Manual}}"><button name="do" value="fallback">Apply</button></div></div>
+{{if .Client}}<div class="row">Automatic game detection<button name="do" value="games">{{if .Games}}On · disable{{else}}Off · enable{{end}}</button></div>
+<div class="row">Steam integration<button name="do" value="steam">{{if .Steam}}On · disable{{else}}Off · enable{{end}}</button></div>
+<div class="row">Update game database at startup<button name="do" value="catalog">{{if .Catalog}}On · disable{{else}}Off · enable{{end}}</button></div>{{end}}</section>{{end}}
+{{if .CanStart}}<section class="row">Start at sign-in<button name="do" value="startup">{{if .Startup}}On · disable{{else}}Off · enable{{end}}</button></section>{{end}}
+</form>
+<section><form method="post"><div class="row"><b>App updates</b><select aria-label="Channel" name="channel"><option>Stable</option><option {{if eq .Prefs.Channel "Nightly"}}selected{{end}}>Nightly</option></select></div>
+<label><input type="checkbox" name="automatic" {{if .Prefs.Automatic}}checked{{end}}> Automatically install updates for the next launch</label>
+<label><input type="checkbox" name="quiet" {{if .Prefs.Quiet}}checked{{end}}> Mute connection notifications</label>
+<button class="primary" name="do" value="save">Save preferences</button></form>
+<br><form class="row" method="post"><small>GitHub Releases · {{.Prefs.Channel}}</small>
+{{if .Busy}}Checking release…{{else}}<div class="actions"><button name="do" value="check">Check now</button><button name="do" value="install">Install update</button></div>{{end}}</form></section>
+</body></html>

@@ -43,7 +43,7 @@ Name: "{userprograms}\PresenceLink"; Filename: "{app}\GamingPC.exe"; Components:
 
 [Run]
 Filename: "{app}\DiscordPC.exe"; Description: "Start PresenceLink and show pairing code"; Components: host; Flags: nowait postinstall skipifsilent
-Filename: "{app}\GamingPC.exe"; Description: "Start PresenceLink and enter pairing code"; Components: game; Flags: nowait postinstall skipifsilent
+Filename: "{app}\GamingPC.exe"; Description: "Start PresenceLink and pair with the Discord PC"; Components: game; Flags: nowait postinstall skipifsilent
 
 [Code]
 procedure RemoveOwnedStartup(Role, ExeName: String);

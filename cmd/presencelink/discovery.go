@@ -56,6 +56,9 @@ func announce(seed []byte) {
 				continue
 			}
 			c.WriteToUDP(beacon(seed, n.IP, time.Now().Unix()), &net.UDPAddr{IP: dst, Port: discoveryPort})
+			if pairing.open() {
+				c.WriteToUDP([]byte(pairProtocol), &net.UDPAddr{IP: dst, Port: discoveryPort})
+			}
 			c.Close()
 		}
 		time.Sleep(interval)

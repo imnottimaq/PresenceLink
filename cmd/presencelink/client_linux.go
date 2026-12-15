@@ -90,7 +90,14 @@ func readPair(path string, pair bool, host string) ([]byte, string, error) {
 	}
 	save := code == "" || host != ""
 	if code == "" {
-		code = strings.ToUpper(ask("Discord PC pairing code: "))
+		code = strings.ToUpper(ask("Discord PC pairing code (Enter to discover): "))
+		if code == "" {
+			var err error
+			code, err = discoverPair(host)
+			if err != nil {
+				return nil, "", err
+			}
+		}
 	}
 	seed, e := enc.DecodeString(code)
 	if e != nil || len(seed) != 16 || enc.EncodeToString(seed) != code {
@@ -134,7 +141,12 @@ func runLinux() error {
 	host := flag.String("host", "", "save a fallback private IPv4 address (auto clears it)")
 	nativeOnly := flag.Bool("native-only", false, "forward native RPC only, without scanning processes")
 	noTray := flag.Bool("no-tray", false, "disable the desktop tray icon")
+	server := flag.Bool("server", false, "receive activity on this Discord or Vesktop desktop")
+	wine := flag.Bool("wine", false, "run the Wine/Proton pipe bridge for this prefix")
 	flag.Parse()
+	if *wine {
+		return wineBridge(flag.Args())
+	}
 	if flag.NArg() != 0 {
 		return errors.New("unexpected arguments, use --help")
 	}
@@ -147,6 +159,17 @@ func runLinux() error {
 	if err = os.MkdirAll(configDir, 0700); err != nil {
 		return err
 	}
+	lock, err := os.OpenFile(filepath.Join(configDir, "client.lock"), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		return fmt.Errorf("cannot lock PresenceLink, check for a running instance: %w", err)
+	}
+	if *server {
+		return linuxServer(*noTray)
+	}
 	seed, addr, err := readPair(filepath.Join(configDir, "pairing"), *pair, *host)
 	if err != nil {
 		return err
@@ -154,14 +177,6 @@ func runLinux() error {
 	if *pair {
 		log.Print("Pairing saved. Start presencelink to connect.")
 		return nil
-	}
-	lock, err := os.OpenFile(filepath.Join(configDir, "client.lock"), os.O_CREATE|os.O_RDWR, 0600)
-	if err != nil {
-		return err
-	}
-	defer lock.Close()
-	if err = unix.Flock(int(lock.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
-		return fmt.Errorf("cannot lock client, check for a running instance: %w", err)
 	}
 	l, err := listenIPC(socketPath())
 	if err != nil {
@@ -183,6 +198,7 @@ func runLinux() error {
 		detection.disabled = !os.IsNotExist(err)
 		go detection.run(h, cfg)
 	}
+	startControls(h, cfg, configDir, "", *nativeOnly)
 	if !*noTray {
 		go linuxTray(h, configDir, *nativeOnly, func() { l.Close() })
 	}

@@ -25,9 +25,11 @@ try {
         throw 'Missing game catalog. Run the build without -UsePreparedCatalog.'
     }
 
-    go build -trimpath -ldflags '-H windowsgui -s -w' -o dist/DiscordPC.exe ./cmd/presencelink
+    $channel = if ($env:RELEASE_CHANNEL -eq 'Nightly') { 'Nightly' } else { 'Stable' }
+    $flags = "-H windowsgui -s -w -X main.buildVersion=$Version -X main.buildChannel=$channel"
+    go build -trimpath -ldflags $flags -o dist/DiscordPC.exe ./cmd/presencelink
     if ($LASTEXITCODE) { throw 'Host build failed.' }
-    go build -trimpath -ldflags '-H windowsgui -s -w -X main.role=Game' -o dist/GamingPC.exe ./cmd/presencelink
+    go build -trimpath -ldflags "$flags -X main.role=Game" -o dist/GamingPC.exe ./cmd/presencelink
     if ($LASTEXITCODE) { throw 'Client build failed.' }
     if ($BinariesOnly) { return }
 

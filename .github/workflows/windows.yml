@@ -57,7 +57,7 @@ jobs:
             mv -- *-linux-"$arch".tar.gz "PresenceLink-nightly-linux-$arch.tar.gz"
           done
           sha256sum -- *.exe *.zip *.tar.gz > SHA256SUMS.txt
-          notes="Experimental Windows and Linux builds from [$GITHUB_SHA]($GITHUB_SERVER_URL/$GH_REPO/commit/$GITHUB_SHA). This prerelease is replaced automatically. Choose the Windows installer, portable ZIP or Linux client archive."
+          notes="Nightly build 0.1.${{ github.run_number }} - Experimental Windows and Linux builds from [$GITHUB_SHA]($GITHUB_SERVER_URL/$GH_REPO/commit/$GITHUB_SHA). This prerelease is replaced automatically. Choose the Windows installer, portable ZIP or Linux client archive."
           if gh release view nightly >/dev/null 2>&1; then
             [[ "$(gh release view nightly --json isPrerelease --jq .isPrerelease)" == true ]]
             gh release upload nightly *.exe *.zip *.tar.gz SHA256SUMS.txt --clobber

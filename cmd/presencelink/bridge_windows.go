@@ -2,7 +2,6 @@ package main
 
 import (
 	"crypto/rand"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"log"
@@ -20,53 +19,9 @@ var role = "Host"
 
 const pipe = "\\\\.\\pipe\\discord-ipc-0"
 
-func serve(c *tls.Conn, path string) {
-	defer c.Close()
-	c.SetDeadline(time.Now().Add(10 * time.Second))
-	if c.Handshake() != nil {
-		return
-	}
-	first, err := read(c)
-	if err != nil {
-		return
-	}
-	first, err = filter(first, true)
-	if err != nil {
-		return
-	}
+func discordDial(path string) (net.Conn, error) {
 	timeout := 2 * time.Second
-	d, err := winio.DialPipe(path, &timeout)
-	if err != nil {
-		log.Print("Waiting for Discord desktop")
-		return
-	}
-	defer d.Close()
-	c.SetDeadline(time.Time{})
-	if first.send(d) != nil {
-		return
-	}
-	active.Add(1)
-	defer active.Add(-1)
-	log.Print("Connected to Discord")
-	go func() {
-		defer c.Close()
-		for {
-			f, e := read(d)
-			if e != nil || f.send(c) != nil {
-				return
-			}
-		}
-	}()
-	for {
-		f, e := read(c)
-		if e != nil {
-			return
-		}
-		f, e = filter(f, false)
-		if e != nil || f.send(d) != nil {
-			return
-		}
-	}
+	return winio.DialPipe(path, &timeout)
 }
 
 func run() error {
@@ -108,9 +63,18 @@ func run() error {
 			addr, code = fields[0], fields[1]
 		}
 		if code == "" {
-			code = strings.ToUpper(ask("Pairing code: "))
+			code = strings.ToUpper(ask("Pairing code (Enter to discover an open pairing request): "))
+			if code == "" {
+				code, err = discoverPair("")
+				if err != nil {
+					return err
+				}
+			}
 		}
-		s := ask("LAN discovery enabled. Optional fallback IPv4 [" + addr + "] (Enter to keep, - to clear): ")
+		s := ""
+		if len(fields) == 0 {
+			s = ask("LAN discovery enabled. Optional fallback IPv4 [" + addr + "] (Enter to keep, - to clear): ")
+		}
 		if s == "-" {
 			addr = ""
 		} else if s != "" {
@@ -132,26 +96,7 @@ func run() error {
 		return e
 	}
 	if host {
-		l, e := net.Listen("tcp4", ":"+port)
-		if e != nil {
-			return e
-		}
-		defer l.Close()
-		go tray(nil, dir)
-		go announce(seed)
-		log.Print("Broadcasting on UDP 47836")
-		log.Print("Waiting for games on TCP " + port)
-		for {
-			c, e := l.Accept()
-			if e != nil {
-				return e
-			}
-			if !c.RemoteAddr().(*net.TCPAddr).IP.IsPrivate() {
-				c.Close()
-				continue
-			}
-			go serve(tls.Server(c, cfg), pipe)
-		}
+		return runHost(seed, dir, pipe, false)
 	}
 	h := &hosts{}
 	if addr != "" {
@@ -170,6 +115,7 @@ func run() error {
 	_, err = os.Stat(filepath.Join(dir, "detection.off"))
 	detection.disabled = !os.IsNotExist(err)
 	go detection.run(h, cfg)
+	startControls(h, cfg, dir, pipe, false)
 	go tray(h, dir)
 	log.Print("Waiting for a game. Start it now.")
 	for {

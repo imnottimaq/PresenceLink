@@ -10,7 +10,9 @@ bin="$HOME/.local/bin/presencelink"
 install -d "$HOME/.local/bin" "$unit_dir"
 install -m 755 presencelink "$bin"
 install -m 644 presencelink.service "$unit_dir/presencelink.service"
-if [ ! -s "${XDG_CONFIG_HOME:-$HOME/.config}/presencelink/pairing" ]; then
+if [ "${1:-}" = --server ]; then
+    sed -i '/^ExecStart=/s/$/ --server/' "$unit_dir/presencelink.service"
+elif [ ! -s "${XDG_CONFIG_HOME:-$HOME/.config}/presencelink/pairing" ]; then
     "$bin" --pair
 fi
 systemctl --user daemon-reload
