@@ -1,6 +1,7 @@
 """Smoke-test a packaged adapter with Wine in a disposable prefix."""
 import os
 from pathlib import Path
+import shutil
 import socket
 import subprocess
 import sys
@@ -8,7 +9,11 @@ import tempfile
 
 with tempfile.TemporaryDirectory() as tmp, socket.socket(socket.AF_UNIX) as ipc:
     env = dict(os.environ, WINEPREFIX=tmp + "/prefix", WINEDEBUG="-all", XDG_RUNTIME_DIR=tmp)
-    wine = "/usr/lib/wine/wine64"
+    wine = shutil.which("wine") or shutil.which("wine64")
+    server = shutil.which("wineserver") or shutil.which("wineserver64")
+    if not wine or not server:
+        raise RuntimeError("Install the Wine command wrappers and the x64 runtime")
+    subprocess.run([wine, "wineboot", "-i"], env=env, check=True, timeout=90)
     game = tmp + "/game.exe"
     subprocess.run(["x86_64-w64-mingw32-gcc", "wine/test_client.c", "-o", game], check=True)
     ipc.bind(tmp + "/discord-ipc-0")
@@ -28,4 +33,4 @@ with tempfile.TemporaryDirectory() as tmp, socket.socket(socket.AF_UNIX) as ipc:
     finally:
         adapter.terminate()
         adapter.wait(timeout=10)
-        subprocess.run(["/usr/lib/wine/wineserver64", "-k"], env=env, check=False)
+        subprocess.run([server, "-k"], env=env, check=False)

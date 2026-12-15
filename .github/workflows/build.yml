@@ -82,7 +82,7 @@ jobs:
       - name: Install Wine helper cross-compiler
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix wine64
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-posix wine wine64
       - name: Build x64 and ARM64 archives
         run: sh packaging/build-linux.sh "$VERSION" --prepared
       - name: Exercise the packaged adapter in a Wine prefix
